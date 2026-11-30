@@ -115,6 +115,34 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
         assertEq(_readGasFeeAtClaim(pegInId), gasFee);
     }
 
+    /// @notice Bytes after the arguments, which the ABI decoder ignores, do not raise the gas fee
+    function test_gasFee_ignoresBytesAfterTheArguments() public {
+        bytes memory depositTx = _depositTx(rskUser, DEFAULT_AMOUNT);
+        bytes32 pegInId = _pegInIdForTx(rskUser, depositTx);
+        bytes memory paddedCall = bytes.concat(
+            _requestPegInCall(depositTx, _emptyBranch()),
+            new bytes(10_000)
+        );
+        uint256 gasFee = _gasFee(depositTx);
+
+        vm.prank(claimer);
+        (bool success, ) = address(pegInContract).call{
+            value: _expected() - gasFee
+        }(paddedCall);
+
+        assertTrue(success, "the padded claim needs the same msg.value");
+        assertEq(_readGasFeeAtClaim(pegInId), gasFee);
+    }
+
+    /// @notice _FIXED_REQUEST_GAS covers the merkle hashes, so they do not change the gas fee
+    function test_gasFee_doesNotChangeWithTheMerkleHashes() public {
+        bytes memory depositTx = _depositTx(rskUser, DEFAULT_AMOUNT);
+        assertEq(
+            _gasFeeWithBranch(depositTx, new bytes32[](2)),
+            _gasFeeWithBranch(depositTx, _emptyBranch())
+        );
+    }
+
     /// @notice The gas fee covers what the LP pays for the transaction, on the costliest paths
     function test_gasFee_coversTheLpGas_paymentToNewAccount() public {
         _assertCoversLpGas(rskUser, _depositTx(rskUser, DEFAULT_AMOUNT));
@@ -326,6 +354,30 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
             valuesSats[i] = 1000;
         }
         return _buildTx(pkScripts, valuesSats, DEFAULT_TX_NONCE);
+    }
+
+    function _requestPegInCall(
+        bytes memory depositTx,
+        bytes32[] memory merkleBranchHashes
+    ) internal view returns (bytes memory) {
+        return
+            abi.encodeCall(
+                pegInContract.requestPegIn,
+                (rskUser, depositTx, bytes32(0), 0, merkleBranchHashes)
+            );
+    }
+
+    /// @dev The gas fee read from a simulation that passes merkleBranchHashes
+    function _gasFeeWithBranch(
+        bytes memory depositTx,
+        bytes32[] memory merkleBranchHashes
+    ) internal returns (uint256) {
+        vm.prank(claimer);
+        (bool success, bytes memory reason) = address(pegInContract).call(
+            _requestPegInCall(depositTx, merkleBranchHashes)
+        );
+        assertFalse(success, "a claim with no value must revert");
+        return _expected() - this.decodeIncorrectFronting(reason);
     }
 
     /// @dev Claims depositTx and checks that the gas charged is at least the gas the LP paid: the

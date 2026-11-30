@@ -108,7 +108,9 @@ contract PegInContract is
     /// - 21,000: the base cost of a Rootstock transaction, charged before any code runs
     /// - 66,000: the confirmations check, for a deposit up to 100 BTC blocks deep
     /// - 160,000: the gas before and after the measured part
-    uint256 constant private _FIXED_REQUEST_GAS = 247_000;
+    /// - 12,000: the calldata outside btcTxSerialized, which has a fixed size: 228 bytes, up to 31
+    ///   bytes of padding and up to 14 merkle hashes
+    uint256 constant private _FIXED_REQUEST_GAS = 259_000;
     uint256 constant private _BASIS_POINTS = 10_000;
     uint256 constant private _BTC_HEADER_LENGTH = 80;
     /// @dev Gas the contract call needs on top of maxGasLimit before the destination starts. On
@@ -324,28 +326,14 @@ contract PegInContract is
             revert AddressNotRegistered(rskAddr);
         }
         IFlyoverConfigurations.PegInConfiguration memory configuration = _configurations.getPegInConfiguration();
-        (DepositRuleResult result, DepositTerms memory terms) =
-            _checkDepositRules(rskAddr, btcTxSerialized, configuration);
-        if (result == DepositRuleResult.OutputNotFound) revert DepositOutputNotFound(rskAddr, btcTxHash);
-        if (result == DepositRuleResult.OutputBelowBridgeMinimum) {
-            revert DepositBelowBridgeMinimum(terms.smallestOutputSats, _BRIDGE_MIN_DEPOSIT_SATS);
-        }
-        if (result == DepositRuleResult.AmountBelowMinimum) {
-            revert PegInBelowMinimum(terms.amount, configuration.minAmount);
-        }
+        DepositTerms memory terms = _requireClaimableDeposit(rskAddr, btcTxSerialized, btcTxHash, configuration);
         uint256 bridgeGas = gasleft();
         _requirePegInConfirmations(terms.amount, btcTxHash, btcBlockHash, merkleBranchPath, merkleBranchHashes);
         // The bridge call costs more gas with each new BTC block, so it is charged as a fixed amount
         bridgeGas -= gasleft();
-        if (result == DepositRuleResult.AmountBelowFee) revert IncorrectFronting(0, msg.value);
-        if (result == DepositRuleResult.InvalidOpReturn) revert InvalidOpReturn(terms.opReturnFault);
-        if (result == DepositRuleResult.CallGasOutOfRange) {
-            revert CallGasOutOfRange(terms.maxGasLimit, configuration.maxCallGas);
-        }
 
-        _recordClaimAndPay(
-            pegInId, rskAddr, terms, _requestGas(gasStart, bridgeGas), configuration.maxGasPriceAboveBaseFee
-        );
+        uint256 requestGas = _requestGas(gasStart, bridgeGas, btcTxSerialized.length);
+        _recordClaimAndPay(pegInId, rskAddr, terms, requestGas, configuration.maxGasPriceAboveBaseFee);
     }
 
     /// @inheritdoc IPegInCommitFirst
@@ -631,6 +619,35 @@ contract PegInContract is
         return (DepositRuleResult.Accepted, terms);
     }
 
+    /// @notice Reverts with the error of the first deposit rule the deposit fails; returns its terms
+    /// otherwise
+    /// @param rskAddr The RSK destination address of the peg-in
+    /// @param btcTxSerialized The witness-stripped raw deposit transaction
+    /// @param btcTxHash The hash of btcTxSerialized
+    /// @param configuration The active peg-in configuration
+    /// @return terms The values read or computed by {_checkDepositRules}
+    function _requireClaimableDeposit(
+        address rskAddr,
+        bytes calldata btcTxSerialized,
+        bytes32 btcTxHash,
+        IFlyoverConfigurations.PegInConfiguration memory configuration
+    ) private view returns (DepositTerms memory terms) {
+        DepositRuleResult result;
+        (result, terms) = _checkDepositRules(rskAddr, btcTxSerialized, configuration);
+        if (result == DepositRuleResult.OutputNotFound) revert DepositOutputNotFound(rskAddr, btcTxHash);
+        if (result == DepositRuleResult.OutputBelowBridgeMinimum) {
+            revert DepositBelowBridgeMinimum(terms.smallestOutputSats, _BRIDGE_MIN_DEPOSIT_SATS);
+        }
+        if (result == DepositRuleResult.AmountBelowMinimum) {
+            revert PegInBelowMinimum(terms.amount, configuration.minAmount);
+        }
+        if (result == DepositRuleResult.AmountBelowFee) revert IncorrectFronting(0, msg.value);
+        if (result == DepositRuleResult.InvalidOpReturn) revert InvalidOpReturn(terms.opReturnFault);
+        if (result == DepositRuleResult.CallGasOutOfRange) {
+            revert CallGasOutOfRange(terms.maxGasLimit, configuration.maxCallGas);
+        }
+    }
+
     /// @notice Reverts unless the bridge accepts the proof and its confirmations meet the configured tier for amount
     function _requirePegInConfirmations(
         uint256 amount,
@@ -736,10 +753,15 @@ contract PegInContract is
     /// @notice The gas of requestPegIn without the gas forwarded to the destination
     /// @param gasStart gasleft() at the start of requestPegIn
     /// @param bridgeGas The gas the confirmations check used
+    /// @param btcTxLength The length of the raw deposit transaction, in bytes
     /// @return The gas, in gas units
-    function _requestGas(uint256 gasStart, uint256 bridgeGas) private view returns (uint256) {
+    function _requestGas(uint256 gasStart, uint256 bridgeGas, uint256 btcTxLength)
+        private
+        view
+        returns (uint256)
+    {
         uint256 measured = gasStart - gasleft() - bridgeGas;
-        return measured + _FIXED_REQUEST_GAS + _CALLDATA_GAS_PER_BYTE * msg.data.length;
+        return measured + _FIXED_REQUEST_GAS + _CALLDATA_GAS_PER_BYTE * btcTxLength;
     }
 
     /// @notice The gas price that gasFee uses
