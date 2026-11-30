@@ -19,6 +19,7 @@ contract BridgeMock is IBridge {
     /// @dev Set by setConfirmationsFor. While false, the mock returns _confirmations for every
     /// hash, so tests that use only setConfirmations are unaffected.
     bool private _perTxHashConfirmations;
+    uint256 private _confirmationsGasBurn;
     int private _registerError;
 
     error SendFailed();
@@ -57,6 +58,12 @@ contract BridgeMock is IBridge {
         _confirmations = confirmations;
     }
 
+    /// @notice Makes getBtcTransactionConfirmations use at least `gasBurn` gas, as the real
+    /// bridge uses more gas for each new BTC block
+    function setConfirmationsGasBurn(uint256 gasBurn) external {
+        _confirmationsGasBurn = gasBurn;
+    }
+
     /// @notice Confirms one specific transaction hash, as a merkle proof does.
     /// @dev Use instead of setConfirmations when a test needs to prove WHICH hash the caller
     /// asked the bridge about. After the first call, the mock ignores the setConfirmations value.
@@ -93,6 +100,9 @@ contract BridgeMock is IBridge {
 
     function getBtcTransactionConfirmations ( bytes32 btcTxHash, bytes32, uint256 , bytes32[] calldata  )
         external view override returns (int256) {
+        uint256 gasStart = gasleft();
+        // solhint-disable-next-line no-empty-blocks
+        while (gasStart - gasleft() < _confirmationsGasBurn) {}
         if (_perTxHashConfirmations) {
             return _hasTxHashConfirmations[btcTxHash] ? _confirmationsByTxHash[btcTxHash] : int256(-5);
         }

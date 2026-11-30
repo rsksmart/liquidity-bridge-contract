@@ -16,6 +16,7 @@ contract ResolvePegInTest is ResolvePegInTestBase {
     bytes internal rawTx;
     bytes32 internal btcTxHash;
     uint256 internal bridgeRelease;
+    uint256 internal constant GAS_PRICE = 0.06 gwei;
 
     function setUp() public override {
         super.setUp();
@@ -27,7 +28,10 @@ contract ResolvePegInTest is ResolvePegInTestBase {
     }
 
     function test_claimer_balance_after_resolve() public {
+        vm.fee(GAS_PRICE);
+        vm.txGasPrice(GAS_PRICE);
         bytes32 pegInId = _claimAndFund(rskUser, rawTx, bridgeRelease);
+        assertGt(_readGasFeeAtClaim(pegInId), 0);
         uint256 registrantFee = 1e14;
 
         _resolve(claimer, rskUser, rawTx);
@@ -426,18 +430,13 @@ contract ResolvePegInTest is ResolvePegInTestBase {
     function test_release_below_owed_by_less_than_gas_fee_pays_claimer()
         public
     {
-        vm.fee(1 gwei);
-        vm.txGasPrice(1 gwei);
-        // The gas of a payment to rskAddr: 2,300 plus the 2,300 stipend
-        uint256 gasFee = (2300 + 2300) * 1 gwei;
+        vm.fee(GAS_PRICE);
+        vm.txGasPrice(GAS_PRICE);
+        uint256 gasFee = DEFAULT_AMOUNT -
+            _expectedFee(DEFAULT_AMOUNT) -
+            _fronting(claimer, rskUser, rawTx);
         uint256 release = DEFAULT_AMOUNT - gasFee / 2;
-        _requestPegInTx(
-            claimer,
-            rskUser,
-            rawTx,
-            DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT) - gasFee
-        );
-        bridgeMock.setPegin{value: release}(_derivationHash(rskUser));
+        _claimAndFund(rskUser, rawTx, release);
         uint256 userBefore = rskUser.balance;
 
         _resolve(claimer, rskUser, rawTx);

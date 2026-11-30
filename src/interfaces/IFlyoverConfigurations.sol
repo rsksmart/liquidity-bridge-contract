@@ -25,7 +25,7 @@ interface IFlyoverConfigurations {
     /// 10,000
     /// @param minAmount The minimum peg-in amount, in wei
     /// @param maxAmount The largest part of a deposit that a provider fronts and the fee is
-    /// charged on, in wei; the provider fronts maxAmount - the fee on maxAmount - callGasFee
+    /// charged on, in wei; the provider fronts maxAmount - the fee on maxAmount - gasFee
     /// @param registrantFee The fee paid to the registrant on the first claimed peg-in per
     /// destination address, in wei; read at settlement from live config and clamped to feeAtClaim
     /// @param confirmationTiers The confirmation tiers, strictly ascending by maxAmount
@@ -37,8 +37,8 @@ interface IFlyoverConfigurations {
     /// call, in gas units. It protects LPs: a deposit that asks for more gas than an LP can send is
     /// rejected by the deposit rules, so its unclaimed settlement does not slash them. 0 turns off
     /// contract calls, so every deposit with an OP_RETURN is rejected
-    /// @param maxGasPriceAboveBaseFee How far above block.basefee the gas price for callGasFee may
-    /// be, in basis points over 10,000. callGasFee uses tx.gasprice, capped at
+    /// @param maxGasPriceAboveBaseFee How far above block.basefee the gas price for gasFee may be,
+    /// in basis points over 10,000. gasFee uses tx.gasprice, capped at
     /// block.basefee * (10,000 + maxGasPriceAboveBaseFee) / 10,000
     struct PegInConfiguration {
         uint256 fixedFee;

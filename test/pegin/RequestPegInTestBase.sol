@@ -6,6 +6,7 @@ import {FlyoverConfigurationsMock} from "./FlyoverConfigurationsMock.sol";
 import {PegInContract} from "../../src/PegInContract.sol";
 import {PegInAddressRegistryHarness} from "../pegin-registry/PegInAddressRegistryHarness.sol";
 import {IFlyoverConfigurations} from "../../src/interfaces/IFlyoverConfigurations.sol";
+import {IPegInCommitFirst} from "../../src/interfaces/IPegInCommitFirst.sol";
 import {PegInDerivation} from "../../src/libraries/PegInDerivation.sol";
 import {Flyover} from "../../src/libraries/Flyover.sol";
 import {WalletMock} from "../../src/test-contracts/WalletMock.sol";
@@ -464,6 +465,40 @@ abstract contract RequestPegInTestBase is PegInTestBase {
                 0,
                 _emptyBranch()
             );
+    }
+
+    /// @notice What `caller` must front to claim `btcTx`, read as the LPS reads it: from the
+    /// IncorrectFronting revert of a call with no value
+    function _fronting(
+        address caller,
+        address rskAddr,
+        bytes memory btcTx
+    ) internal returns (uint256) {
+        vm.prank(caller);
+        try
+            pegInContract.requestPegIn(
+                rskAddr,
+                btcTx,
+                bytes32(0),
+                0,
+                _emptyBranch()
+            )
+        {
+            revert("a claim with no value must revert");
+        } catch (bytes memory reason) {
+            return this.decodeIncorrectFronting(reason);
+        }
+    }
+
+    /// @notice Returns `expected` from an IncorrectFronting revert, and fails on any other revert
+    function decodeIncorrectFronting(
+        bytes calldata reason
+    ) external pure returns (uint256 expected) {
+        require(
+            bytes4(reason) == IPegInCommitFirst.IncorrectFronting.selector,
+            "not IncorrectFronting"
+        );
+        (expected, ) = abi.decode(reason[4:], (uint256, uint256));
     }
 
     /// @notice Builds the deposit fixture for `amount` and claims it.

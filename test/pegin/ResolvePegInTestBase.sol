@@ -29,7 +29,7 @@ abstract contract ResolvePegInTestBase is RequestPegInTestBase {
             claimer,
             rskAddr,
             depositTx,
-            DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT)
+            _fronting(claimer, rskAddr, depositTx)
         );
         bridgeMock.setPegin{value: bridgeRelease}(_derivationHash(rskAddr));
     }

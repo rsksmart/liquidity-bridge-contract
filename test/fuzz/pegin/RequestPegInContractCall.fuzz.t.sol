@@ -14,7 +14,7 @@ contract RequestPegInContractCallFuzzTest is RequestPegInContractCallTestBase {
         lpGas = bound(lpGas, 300_000, 1_500_000);
         bytes memory depositTx = _callTx(address(recorder), CALL_GAS);
         bytes32 pegInId = _pegInIdForTx(rskUser, depositTx);
-        uint256 value = _netToUser(CALL_GAS, GAS_PRICE);
+        uint256 value = _netToUser(depositTx);
 
         vm.prank(claimer);
         try
@@ -47,7 +47,7 @@ contract RequestPegInContractCallFuzzTest is RequestPegInContractCallTestBase {
     ) public {
         maxGasLimit = uint32(bound(maxGasLimit, 1, DEFAULT_MAX_CALL_GAS));
         gasPrice = uint64(
-            bound(gasPrice, 0, _expected() / (uint256(maxGasLimit) + 2300))
+            bound(gasPrice, 0, _expected() / (uint256(maxGasLimit) + 1_000_000))
         );
         // Base fees below and above gasPrice, so both the capped and uncapped price are covered
         vm.fee(uint256(gasPrice) / 2 + (uint256(maxGasLimit) % 2) * gasPrice);
@@ -63,11 +63,11 @@ contract RequestPegInContractCallFuzzTest is RequestPegInContractCallTestBase {
         );
         bytes32 pegInId = _pegInIdForTx(rskUser, depositTx);
 
-        uint256 callGasFee = _gasFee(maxGasLimit, gasPrice);
-        _requestPegInTx(claimer, rskUser, depositTx, _expected() - callGasFee);
+        uint256 gasFee = _gasFee(depositTx);
+        _requestPegInTx(claimer, rskUser, depositTx, _expected() - gasFee);
 
         (, uint256 frontedAmount, uint256 feeAtClaim, ) = _readClaim(pegInId);
-        assertEq(wallet.balance + callGasFee, _expected());
+        assertEq(wallet.balance + gasFee, _expected());
         assertEq(
             frontedAmount + feeAtClaim + _readGasFeeAtClaim(pegInId),
             DEFAULT_AMOUNT
