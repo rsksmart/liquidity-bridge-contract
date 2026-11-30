@@ -29,9 +29,7 @@ abstract contract ResolvePegInTestBase is RequestPegInTestBase {
             claimer,
             rskAddr,
             depositTx,
-            DEFAULT_AMOUNT -
-                _expectedFee(DEFAULT_AMOUNT) -
-                configurations.getPegInConfiguration().claimGasFee
+            DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT)
         );
         bridgeMock.setPegin{value: bridgeRelease}(_derivationHash(rskAddr));
     }

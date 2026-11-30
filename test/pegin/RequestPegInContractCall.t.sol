@@ -46,7 +46,7 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
         (, uint256 frontedAmount, uint256 feeAtClaim, ) = _readClaim(pegInId);
         assertEq(frontedAmount, netToUser);
         assertEq(feeAtClaim, _expectedFee(DEFAULT_AMOUNT));
-        assertEq(_readGasFeeAtClaim(pegInId), CLAIM_GAS_FEE + callGasFee);
+        assertEq(_readGasFeeAtClaim(pegInId), callGasFee);
         assertEq(_balance(claimer), 0, "the LP is repaid only at settlement");
         assertTrue(_claimSuccess(pegInId));
     }
@@ -72,10 +72,7 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
             depositTx,
             _netToUser(CALL_GAS, 1 gwei)
         );
-        assertEq(
-            _readGasFeeAtClaim(pegInId),
-            CLAIM_GAS_FEE + _gasFee(CALL_GAS, 1 gwei)
-        );
+        assertEq(_readGasFeeAtClaim(pegInId), _gasFee(CALL_GAS, 1 gwei));
     }
 
     function test_callGasFeeAboveExpected_reverts() public {
@@ -100,7 +97,7 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
         // 20% above the 0.06 gwei base fee
         uint256 callGasFee = (uint256(CALL_GAS) + 2300) * 0.072 gwei;
         _requestPegInTx(claimer, rskUser, depositTx, _expected() - callGasFee);
-        assertEq(_readGasFeeAtClaim(pegInId), CLAIM_GAS_FEE + callGasFee);
+        assertEq(_readGasFeeAtClaim(pegInId), callGasFee);
     }
 
     function test_zeroGasPriceAboveBaseFee_chargesTheBaseFee() public {
@@ -110,7 +107,7 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
         bytes32 pegInId = _pegInIdForTx(rskUser, depositTx);
         uint256 callGasFee = (uint256(CALL_GAS) + 2300) * BASE_FEE;
         _requestPegInTx(claimer, rskUser, depositTx, _expected() - callGasFee);
-        assertEq(_readGasFeeAtClaim(pegInId), CLAIM_GAS_FEE + callGasFee);
+        assertEq(_readGasFeeAtClaim(pegInId), callGasFee);
     }
 
     function test_tooLittleGas_revertsInsufficientCallGas() public {
@@ -138,7 +135,7 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
         _requestPegInTx(claimer, rskUser, depositTx, _expected() - gasFee);
 
         assertEq(rskUser.balance - balanceBefore, _expected() - gasFee);
-        assertEq(_readGasFeeAtClaim(pegInId), CLAIM_GAS_FEE + gasFee);
+        assertEq(_readGasFeeAtClaim(pegInId), gasFee);
     }
 
     // ---- the call fails ----
@@ -167,7 +164,7 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
         assertEq(frontedAmount, 0);
         assertEq(
             _readGasFeeAtClaim(pegInId),
-            CLAIM_GAS_FEE + callGasFee,
+            callGasFee,
             "the LP is still owed the call gas fee"
         );
         assertEq(_balance(claimer), netToUser, "the LP keeps all it fronted");
@@ -245,9 +242,7 @@ contract RequestPegInContractCallTest is RequestPegInContractCallTestBase {
         RevertingDestination destination = new RevertingDestination();
         bytes memory depositTx = _callTx(address(destination), CALL_GAS);
         uint256 callGasFee = _gasFee(CALL_GAS, GAS_PRICE);
-        uint256 fees = _expectedFee(DEFAULT_AMOUNT) +
-            CLAIM_GAS_FEE +
-            callGasFee;
+        uint256 fees = _expectedFee(DEFAULT_AMOUNT) + callGasFee;
         uint256 netToUser = _expected() - callGasFee;
         bytes32 pegInId = _requestPegInTx(
             claimer,

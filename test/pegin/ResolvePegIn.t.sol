@@ -27,9 +27,7 @@ contract ResolvePegInTest is ResolvePegInTestBase {
     }
 
     function test_claimer_balance_after_resolve() public {
-        configurations.setClaimGasFee(CLAIM_GAS_FEE);
         bytes32 pegInId = _claimAndFund(rskUser, rawTx, bridgeRelease);
-        configurations.setClaimGasFee(CLAIM_GAS_FEE * 2);
         uint256 registrantFee = 1e14;
 
         _resolve(claimer, rskUser, rawTx);
@@ -428,9 +426,18 @@ contract ResolvePegInTest is ResolvePegInTestBase {
     function test_release_below_owed_by_less_than_gas_fee_pays_claimer()
         public
     {
-        configurations.setClaimGasFee(CLAIM_GAS_FEE);
-        uint256 release = DEFAULT_AMOUNT - CLAIM_GAS_FEE / 2;
-        _claimAndFund(rskUser, rawTx, release);
+        vm.fee(1 gwei);
+        vm.txGasPrice(1 gwei);
+        // The gas of a payment to rskAddr: 2,300 plus the 2,300 stipend
+        uint256 gasFee = (2300 + 2300) * 1 gwei;
+        uint256 release = DEFAULT_AMOUNT - gasFee / 2;
+        _requestPegInTx(
+            claimer,
+            rskUser,
+            rawTx,
+            DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT) - gasFee
+        );
+        bridgeMock.setPegin{value: release}(_derivationHash(rskUser));
         uint256 userBefore = rskUser.balance;
 
         _resolve(claimer, rskUser, rawTx);

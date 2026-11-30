@@ -31,7 +31,6 @@ abstract contract RequestPegInTestBase is PegInTestBase {
     uint256 internal constant DEFAULT_PERCENTAGE_FEE = 100; // 1%
     uint256 internal constant DEFAULT_MAX_AMOUNT = 100 ether;
     uint256 internal constant DEFAULT_TIER_CONFIRMATIONS = 10;
-    uint256 internal constant CLAIM_GAS_FEE = 0.0001 ether;
     uint256 internal constant DEFAULT_MAX_CALL_GAS = 300_000;
     uint256 internal constant DEFAULT_MAX_GAS_PRICE_ABOVE_BASE_FEE = 2_000;
 

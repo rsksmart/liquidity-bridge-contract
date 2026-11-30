@@ -38,7 +38,6 @@ contract FlyoverConfigurations is
         ExpireTime,
         ExpireBlocks,
         MaxMinerFee,
-        ClaimGasFee,
         MaxCallGas,
         MaxGasPriceAboveBaseFee
     }
@@ -165,8 +164,8 @@ contract FlyoverConfigurations is
     error RegistrantFeeTooHigh(uint256 registrantFee, uint256 maxExclusive);
     /// @notice Raised when fixedFee is below registrantFee.
     error InsufficientFixedFeeForRegistrant(uint256 fixedFee, uint256 registrantFee);
-    /// @notice Raised when fee + claimGasFee for a minAmount peg-in is minAmount or more.
-    error MinAmountDoesNotCoverDeduction(uint256 minAmount, uint256 deduction);
+    /// @notice Raised when the fee for a minAmount peg-in is minAmount or more.
+    error MinAmountDoesNotCoverFee(uint256 minAmount, uint256 fee);
     /// @notice Raised when an amount field is not a whole number of satoshis.
     error NotWholeSatoshi(Field field, uint256 value);
 
@@ -372,11 +371,6 @@ contract FlyoverConfigurations is
         return _calculateFee(config.fixedFee, config.percentageFee, amount);
     }
 
-    /// @inheritdoc IFlyoverConfigurations
-    function calculatePegInDeduction(uint256 amount) external view override returns (uint256 deduction) {
-        PegInConfiguration storage config = _getStorage().activePegIn;
-        return _calculateDeduction(config.fixedFee, config.percentageFee, config.claimGasFee, amount);
-    }
 
     /// @inheritdoc IFlyoverConfigurations
     function getRequiredPegInBtcConfirmations(uint256 amount)
@@ -559,9 +553,6 @@ contract FlyoverConfigurations is
             minConfigBoundary.registrantFee,
             maxConfigBoundary.registrantFee
         );
-        _checkBound(
-            Field.ClaimGasFee, config.claimGasFee, minConfigBoundary.claimGasFee, maxConfigBoundary.claimGasFee
-        );
         _checkBound(Field.PenaltyFee, config.penaltyFee, minConfigBoundary.penaltyFee, maxConfigBoundary.penaltyFee);
         _checkBound(
             Field.ClaimWindow, config.claimWindow, minConfigBoundary.claimWindow, maxConfigBoundary.claimWindow
@@ -596,7 +587,6 @@ contract FlyoverConfigurations is
         _checkActiveField(Field.MinAmount, active.minAmount, min.minAmount, max.minAmount);
         _checkActiveField(Field.MaxAmount, active.maxAmount, min.maxAmount, max.maxAmount);
         _checkActiveField(Field.RegistrantFee, active.registrantFee, min.registrantFee, max.registrantFee);
-        _checkActiveField(Field.ClaimGasFee, active.claimGasFee, min.claimGasFee, max.claimGasFee);
         _checkActiveField(Field.PenaltyFee, active.penaltyFee, min.penaltyFee, max.penaltyFee);
         _checkActiveField(Field.ClaimWindow, active.claimWindow, min.claimWindow, max.claimWindow);
         _checkActiveField(Field.MaxCallGas, active.maxCallGas, min.maxCallGas, max.maxCallGas);
@@ -657,36 +647,25 @@ contract FlyoverConfigurations is
         return fee;
     }
 
-    function _calculateDeduction(uint256 fixedFee, uint256 percentageFee, uint256 claimGasFee, uint256 amount)
-        private
-        pure
-        returns (uint256)
-    {
-        return _calculateFee(fixedFee, percentageFee, amount) + claimGasFee;
-    }
-
     function _validateAmountLimits(PegInConfiguration memory config) private pure {
         // A BTC deposit is always a whole number of satoshis, so a fractional minAmount is not a
         // deposit size that can exist.
         if (config.minAmount % Flyover.SAT_TO_WEI_CONVERSION != 0) {
             revert NotWholeSatoshi(Field.MinAmount, config.minAmount);
         }
-        // requestPegIn calculates the deduction on min(amount, maxAmount). The deduction check
-        // below tests only minAmount, and it covers a larger amount only when that amount is
-        // minAmount + whole satoshis. With a fractional maxAmount, the fee at maxAmount can
-        // round up by one satoshi, and the deduction can then be more than maxAmount.
+        // requestPegIn calculates the fee on min(amount, maxAmount). The fee check below tests
+        // only minAmount, and it covers a larger amount only when that amount is minAmount +
+        // whole satoshis. With a fractional maxAmount, the fee at maxAmount can round up by one
+        // satoshi, and the fee can then be more than maxAmount.
         if (config.maxAmount % Flyover.SAT_TO_WEI_CONVERSION != 0) {
             revert NotWholeSatoshi(Field.MaxAmount, config.maxAmount);
         }
-        // If the deduction is minAmount or more, requestPegIn reverts for a minAmount deposit, and
-        // that deposit can never settle. The check tests only minAmount. A larger deposit always
+        // If the fee is minAmount or more, requestPegIn reverts for a minAmount deposit, and that
+        // deposit can never settle. The check tests only minAmount. A larger deposit always
         // passes when minAmount passes: percentageFee is at most 100%, so each extra satoshi adds
         // at most one satoshi to the fee.
-        uint256 deduction =
-            _calculateDeduction(config.fixedFee, config.percentageFee, config.claimGasFee, config.minAmount);
-        if (deduction >= config.minAmount) {
-            revert MinAmountDoesNotCoverDeduction(config.minAmount, deduction);
-        }
+        uint256 fee = _calculateFee(config.fixedFee, config.percentageFee, config.minAmount);
+        if (fee >= config.minAmount) revert MinAmountDoesNotCoverFee(config.minAmount, fee);
     }
 
     function _checkBound(Field field, uint256 value, uint256 minV, uint256 maxV) private pure {
@@ -695,7 +674,7 @@ contract FlyoverConfigurations is
         }
     }
 
-    /// @dev A bounds pair is well-formed when no field inverts, i.e. `min <= max` on all ten
+    /// @dev A bounds pair is well-formed when no field inverts, i.e. `min <= max` on all nine
     /// scalars. An inverted field admits no value at all, which would wedge every future
     /// configuration change. `confirmationTiers` carries no bound and is not inspected.
     function _validateBoundsPair(PegInConfiguration memory min, PegInConfiguration memory max)
@@ -707,7 +686,6 @@ contract FlyoverConfigurations is
         _checkPairOrdered(Field.MinAmount, min.minAmount, max.minAmount);
         _checkPairOrdered(Field.MaxAmount, min.maxAmount, max.maxAmount);
         _checkPairOrdered(Field.RegistrantFee, min.registrantFee, max.registrantFee);
-        _checkPairOrdered(Field.ClaimGasFee, min.claimGasFee, max.claimGasFee);
         _checkPairOrdered(Field.PenaltyFee, min.penaltyFee, max.penaltyFee);
         _checkPairOrdered(Field.ClaimWindow, min.claimWindow, max.claimWindow);
         _checkPairOrdered(Field.MaxCallGas, min.maxCallGas, max.maxCallGas);

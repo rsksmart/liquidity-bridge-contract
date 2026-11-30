@@ -15,7 +15,6 @@ abstract contract RequestPegInContractCallTestBase is ResolvePegInTestBase {
 
     function setUp() public override {
         super.setUp();
-        configurations.setClaimGasFee(CLAIM_GAS_FEE);
         recorder = new RecordingDestination();
         vm.fee(BASE_FEE);
         vm.txGasPrice(GAS_PRICE);
@@ -24,7 +23,7 @@ abstract contract RequestPegInContractCallTestBase is ResolvePegInTestBase {
     // ---- helpers ----
 
     function _expected() internal pure returns (uint256) {
-        return DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT) - CLAIM_GAS_FEE;
+        return DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT);
     }
 
     /// @dev The requested gas plus the 2,300-gas stipend, times the gas price capped at

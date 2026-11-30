@@ -28,11 +28,6 @@ contract FlyoverConfigurationsMock is IFlyoverConfigurations {
         _config.registrantFee = registrantFee;
     }
 
-    /// @notice Sets the gas fee directly
-    function setClaimGasFee(uint256 claimGasFee) external {
-        _config.claimGasFee = claimGasFee;
-    }
-
     /// @notice Sets the penalty fee directly
     function setPenaltyFee(uint256 penaltyFee) external {
         _config.penaltyFee = penaltyFee;
@@ -85,17 +80,6 @@ contract FlyoverConfigurationsMock is IFlyoverConfigurations {
     ) external view override returns (uint256 fee) {
         return
             _config.fixedFee + (amount * _config.percentageFee) / _BASIS_POINTS;
-    }
-
-    /// @inheritdoc IFlyoverConfigurations
-    function calculatePegInDeduction(
-        uint256 amount
-    ) external view override returns (uint256 deduction) {
-        return
-            _config.fixedFee +
-            (amount * _config.percentageFee) /
-            _BASIS_POINTS +
-            _config.claimGasFee;
     }
 
     /// @inheritdoc IFlyoverConfigurations

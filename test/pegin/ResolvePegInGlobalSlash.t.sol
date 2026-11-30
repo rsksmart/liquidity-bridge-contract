@@ -267,7 +267,7 @@ contract ResolvePegInGlobalSlashTest is ResolvePegInTestBase {
         _assertSkipped(_settle(rskUser, _buildTx(pkScripts, valuesSats, 1)));
     }
 
-    function test_unclaimed_deposit_below_deduction_skips_slash() public {
+    function test_unclaimed_deposit_below_fee_skips_slash() public {
         configurations.setFee(DEFAULT_AMOUNT + 1, 0);
         _setTierHeader(uint32(T));
         _passClaimWindow();

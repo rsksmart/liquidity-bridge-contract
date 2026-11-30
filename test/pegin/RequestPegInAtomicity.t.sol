@@ -198,9 +198,7 @@ contract RequestPegInAtomicityTest is RequestPegInTestBase {
             "Soft pause allows claim"
         );
 
-        uint256 net = DEFAULT_AMOUNT -
-            _expectedFee(DEFAULT_AMOUNT) -
-            configurations.getPegInConfiguration().claimGasFee;
+        uint256 net = DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT);
         uint256 userBefore = rskUser.balance;
 
         bytes32 pegInId = _requestPegInTx(claimer, rskUser, _defaultTx(), net);

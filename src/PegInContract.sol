@@ -39,7 +39,7 @@ contract PegInContract is
         OutputNotFound,
         OutputBelowBridgeMinimum,
         AmountBelowMinimum,
-        AmountBelowDeduction,
+        AmountBelowFee,
         InvalidOpReturn,
         CallGasOutOfRange
     }
@@ -325,15 +325,13 @@ contract PegInContract is
             revert PegInBelowMinimum(terms.amount, configuration.minAmount);
         }
         _requirePegInConfirmations(terms.amount, btcTxHash, btcBlockHash, merkleBranchPath, merkleBranchHashes);
-        if (result == DepositRuleResult.AmountBelowDeduction) revert IncorrectFronting(0, msg.value);
+        if (result == DepositRuleResult.AmountBelowFee) revert IncorrectFronting(0, msg.value);
         if (result == DepositRuleResult.InvalidOpReturn) revert InvalidOpReturn(terms.opReturnFault);
         if (result == DepositRuleResult.CallGasOutOfRange) {
             revert CallGasOutOfRange(terms.maxGasLimit, configuration.maxCallGas);
         }
 
-        _recordClaimAndPay(
-            pegInId, rskAddr, terms, configuration.claimGasFee, configuration.maxGasPriceAboveBaseFee
-        );
+        _recordClaimAndPay(pegInId, rskAddr, terms, configuration.maxGasPriceAboveBaseFee);
     }
 
     /// @inheritdoc IPegInCommitFirst
@@ -602,9 +600,7 @@ contract PegInContract is
         if (terms.amount < configuration.minAmount) return (DepositRuleResult.AmountBelowMinimum, terms);
         terms.cappedAmount = _min(terms.amount, configuration.maxAmount);
         terms.pegInFee = _configurations.calculatePegInFee(terms.cappedAmount);
-        if (terms.cappedAmount < terms.pegInFee + configuration.claimGasFee) {
-            return (DepositRuleResult.AmountBelowDeduction, terms);
-        }
+        if (terms.cappedAmount < terms.pegInFee) return (DepositRuleResult.AmountBelowFee, terms);
         BtcTransactionReader.FlyoverOpReturn memory opReturn = BtcTransactionReader.readFlyoverOpReturn(outputs);
         if (!opReturn.found) return (DepositRuleResult.Accepted, terms);
         if (opReturn.fault != BtcTransactionReader.OpReturnFault.None) {
@@ -664,34 +660,32 @@ contract PegInContract is
     }
 
     /// @notice Records the claim, then pays rskAddr or makes the OP_RETURN contract call
-    /// @dev The LP fronts exactly what the destination receives. Settlement repays the LP the fee,
-    /// claimGasFee and callGasFee through the claim record.
+    /// @dev The LP fronts exactly what the destination receives. Settlement repays the LP pegInFee
+    /// and callGasFee through the claim record.
     /// @param pegInId The id of the claimed peg-in
     /// @param rskAddr The RSK destination address of the peg-in
     /// @param terms The deposit terms from {_checkDepositRules}
-    /// @param claimGasFee The flat gas fee of the active configuration
     /// @param maxGasPriceAboveBaseFee The gas price cap of the active configuration
     function _recordClaimAndPay(
         bytes32 pegInId,
         address rskAddr,
         DepositTerms memory terms,
-        uint256 claimGasFee,
         uint256 maxGasPriceAboveBaseFee
     ) private {
         uint256 gasLimit = terms.hasCall ? terms.maxGasLimit : _MAX_REFUND_GAS_LIMIT;
         uint256 gasPrice = _cappedGasPrice(tx.gasprice, block.basefee, maxGasPriceAboveBaseFee);
         uint256 callGasFee = _forwardedGasFee(gasLimit, gasPrice);
-        uint256 remainingAmount = terms.cappedAmount - terms.pegInFee - claimGasFee;
+        uint256 remainingAmount = terms.cappedAmount - terms.pegInFee;
         if (callGasFee > remainingAmount) revert CallGasFeeTooHigh(callGasFee, remainingAmount);
         // Settlement pays rskAddr the part of the deposit above the cap, from the bridge release
-        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.pegInFee + claimGasFee + callGasFee);
+        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.pegInFee + callGasFee);
 
         _pegInClaims[pegInId] = PegInClaim({
             claimer: msg.sender,
             success: true,
             frontedAmount: netToUser,
             feeAtClaim: terms.pegInFee,
-            gasFeeAtClaim: claimGasFee + callGasFee,
+            gasFeeAtClaim: callGasFee,
             requestBlock: block.number
         });
         // Stored as paid before the call: a failed call also reverts anything the destination
@@ -704,8 +698,7 @@ contract PegInContract is
             PegInClaim storage claim = _pegInClaims[pegInId];
             claim.success = false;
             claim.frontedAmount = 0;
-            // The LP keeps the RBTC it fronted, so settlement repays only the fees: fee,
-            // claimGasFee and callGasFee
+            // The LP keeps the RBTC it fronted, so settlement repays only pegInFee and callGasFee
             _increaseBalance(msg.sender, msg.value);
         }
         emit PegInRequested(

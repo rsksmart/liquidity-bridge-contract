@@ -10,16 +10,16 @@ All peg-in values live in `FlyoverConfigurations` and change in two steps: `queu
 2. For each changed field, find it in the table and do its check.
 3. Repeat the checks just before `applyChange`, against the deposits pending at that moment.
 
-| Field changed                                      | Faults  |
-| -------------------------------------------------- | ------- |
-| `minAmount` (lower)                                | 1, 4, 5 |
-| `maxAmount` (lower)                                | 4       |
-| `fixedFee`, `percentageFee`, `claimGasFee` (raise) | 4       |
-| `maxCallGas` (raise)                               | 1, 4    |
-| `confirmationTiers`                                | 2, 3    |
-| `claimWindow` (shorter), `penaltyFee` (higher)     | 2       |
-| `registrantFee`                                    | 7       |
-| any (a second `queueChange`)                       | 6       |
+| Field changed                                  | Faults  |
+| ---------------------------------------------- | ------- |
+| `minAmount` (lower)                            | 1, 4, 5 |
+| `maxAmount` (lower)                            | 4       |
+| `fixedFee`, `percentageFee` (raise)            | 4       |
+| `maxCallGas` (raise)                           | 1, 4    |
+| `confirmationTiers`                            | 2, 3    |
+| `claimWindow` (shorter), `penaltyFee` (higher) | 2       |
+| `registrantFee`                                | 7       |
+| any (a second `queueChange`)                   | 6       |
 
 Peg-out is not affected by these faults: `PegOutEscrow` copies the fee, the confirmations and the windows into each request when it is made, so a later change does not reach it.
 
@@ -69,7 +69,7 @@ Sources: [#509](https://github.com/rsksmart/liquidity-bridge-contract/pull/509#p
 
 `maxCallGas` is the configured upper limit for the `maxGasLimit` that a deposit's OP_RETURN requests.
 
-**What happens.** The call gas fee is `(maxGasLimit + 2300) * gasPrice`, where 2,300 is the gas that Rootstock adds when a call sends RBTC. `gasPrice` is `tx.gasprice`, capped at `maxGasPriceAboveBaseFee` above `block.basefee`. A plain payment to `rskAddr` also pays a fee, for 2,300 + 2,300 gas. The fee must fit in the amount that is left after the fee and `claimGasFee`. If it does not fit, `requestPegIn` reverts with `CallGasFeeTooHigh`, and no LP can claim the deposit. The same happens when `maxGasLimit` is more gas than a Rootstock block can hold. In both cases the deposit rules still accept the deposit, so its unclaimed settlement slashes the LPs.
+**What happens.** The call gas fee is `(maxGasLimit + 2300) * gasPrice`, where 2,300 is the gas that Rootstock adds when a call sends RBTC. `gasPrice` is `tx.gasprice`, capped at `maxGasPriceAboveBaseFee` above `block.basefee`. A plain payment to `rskAddr` also pays a fee, for 2,300 + 2,300 gas. The fee must fit in the amount that is left after `pegInFee`. If it does not fit, `requestPegIn` reverts with `CallGasFeeTooHigh`, and no LP can claim the deposit. The same happens when `maxGasLimit` is more gas than a Rootstock block can hold. In both cases the deposit rules still accept the deposit, so its unclaimed settlement slashes the LPs.
 
 The fault can appear without any change to `maxCallGas`. Raising a fee, or lowering `maxAmount` or `minAmount`, makes the amount left after these fees smaller, so the same call gas fee can become larger than it.
 
@@ -80,7 +80,7 @@ The fault can appear without any change to `maxCallGas`. Raising a fee, or lower
 **Check.** Do this check for every change to `maxCallGas`, `maxGasPriceAboveBaseFee`, a fee, `minAmount` or `maxAmount`:
 
 1. Calculate the largest gas fee: `(maxCallGas + 2300) * Rootstock minimum gas price * (10,000 + maxGasPriceAboveBaseFee) / 10,000`.
-2. Calculate what is left of the smallest deposit: `minAmount - fee - claimGasFee`.
+2. Calculate what is left of the smallest deposit: `minAmount - pegInFee`.
 3. Make sure that the result of step 1 is much smaller than the result of step 2. Miners can raise the minimum gas price, so keep a margin.
 4. Make sure that `maxCallGas` is much smaller than the Rootstock block gas limit of 10,000,000 gas.
 

@@ -28,7 +28,6 @@ abstract contract ConfigurationsTestBase is Test {
     uint256 internal constant SEED_MIN_AMOUNT = 0.001 ether;
     uint256 internal constant SEED_MAX_AMOUNT = 100 ether;
     uint256 internal constant SEED_REGISTRANT_FEE = 1000 * SAT;
-    uint256 internal constant SEED_CLAIM_GAS_FEE = 1000 * SAT;
 
     // --- seed bounds, written at deployment ---
     // fixedFee lower bound IS the 2·D security floor; no queued change may drop below it.
@@ -44,8 +43,6 @@ abstract contract ConfigurationsTestBase is Test {
     uint256 internal constant BOUND_MAX_MAX_AMOUNT = 10_000 ether;
     uint256 internal constant BOUND_MIN_REGISTRANT_FEE = 0;
     uint256 internal constant BOUND_MAX_REGISTRANT_FEE = 0.001 ether - 1;
-    uint256 internal constant BOUND_MIN_CLAIM_GAS_FEE = 0;
-    uint256 internal constant BOUND_MAX_CLAIM_GAS_FEE = 0.001 ether;
 
     // --- widened bounds, for the bounds-change tests ---
     // Chosen to strictly contain both the current bounds and the seed config, so applying them
@@ -60,8 +57,6 @@ abstract contract ConfigurationsTestBase is Test {
     uint256 internal constant WIDE_MAX_MAX_AMOUNT = 20_000 ether;
     uint256 internal constant WIDE_MIN_REGISTRANT_FEE = 0;
     uint256 internal constant WIDE_MAX_REGISTRANT_FEE = 0.001 ether - 1;
-    uint256 internal constant WIDE_MIN_CLAIM_GAS_FEE = 0;
-    uint256 internal constant WIDE_MAX_CLAIM_GAS_FEE = 0.002 ether;
     uint256 internal constant WIDE_MIN_PENALTY_FEE = 0;
     uint256 internal constant WIDE_MAX_PENALTY_FEE = 2 ether;
     uint256 internal constant WIDE_MIN_CLAIM_WINDOW = 1 minutes;
@@ -195,7 +190,6 @@ abstract contract ConfigurationsTestBase is Test {
         c.minAmount = SEED_MIN_AMOUNT;
         c.maxAmount = SEED_MAX_AMOUNT;
         c.registrantFee = SEED_REGISTRANT_FEE;
-        c.claimGasFee = SEED_CLAIM_GAS_FEE;
         c.confirmationTiers = _seedTiers();
         c.penaltyFee = PEGIN_SEED_PENALTY_FEE;
         c.claimWindow = PEGIN_SEED_CLAIM_WINDOW;
@@ -234,7 +228,6 @@ abstract contract ConfigurationsTestBase is Test {
         c.minAmount = BOUND_MIN_MIN_AMOUNT;
         c.maxAmount = BOUND_MIN_MAX_AMOUNT;
         c.registrantFee = BOUND_MIN_REGISTRANT_FEE;
-        c.claimGasFee = BOUND_MIN_CLAIM_GAS_FEE;
         // Tier array is ordering/non-emptiness checked, never min/max bounded; left empty.
         c.confirmationTiers = new IFlyoverConfigurations.ConfirmationTier[](0);
         c.penaltyFee = PEGIN_BOUND_MIN_PENALTY_FEE;
@@ -254,7 +247,6 @@ abstract contract ConfigurationsTestBase is Test {
         c.minAmount = BOUND_MAX_MIN_AMOUNT;
         c.maxAmount = BOUND_MAX_MAX_AMOUNT;
         c.registrantFee = BOUND_MAX_REGISTRANT_FEE;
-        c.claimGasFee = BOUND_MAX_CLAIM_GAS_FEE;
         c.confirmationTiers = new IFlyoverConfigurations.ConfirmationTier[](0);
         c.penaltyFee = PEGIN_BOUND_MAX_PENALTY_FEE;
         c.claimWindow = PEGIN_BOUND_MAX_CLAIM_WINDOW;
@@ -275,7 +267,6 @@ abstract contract ConfigurationsTestBase is Test {
         c.minAmount = 0.002 ether;
         c.maxAmount = 200 ether;
         c.registrantFee = 0;
-        c.claimGasFee = 2000 * SAT;
         c.confirmationTiers = new IFlyoverConfigurations.ConfirmationTier[](2);
         c.confirmationTiers[0] = IFlyoverConfigurations.ConfirmationTier({
             maxAmount: 2 ether,
@@ -314,7 +305,6 @@ abstract contract ConfigurationsTestBase is Test {
         c.minAmount = WIDE_MIN_MIN_AMOUNT;
         c.maxAmount = WIDE_MIN_MAX_AMOUNT;
         c.registrantFee = WIDE_MIN_REGISTRANT_FEE;
-        c.claimGasFee = WIDE_MIN_CLAIM_GAS_FEE;
         c.confirmationTiers = new IFlyoverConfigurations.ConfirmationTier[](0);
         c.penaltyFee = WIDE_MIN_PENALTY_FEE;
         c.claimWindow = WIDE_MIN_CLAIM_WINDOW;
@@ -333,7 +323,6 @@ abstract contract ConfigurationsTestBase is Test {
         c.minAmount = WIDE_MAX_MIN_AMOUNT;
         c.maxAmount = WIDE_MAX_MAX_AMOUNT;
         c.registrantFee = WIDE_MAX_REGISTRANT_FEE;
-        c.claimGasFee = WIDE_MAX_CLAIM_GAS_FEE;
         c.confirmationTiers = new IFlyoverConfigurations.ConfirmationTier[](0);
         c.penaltyFee = WIDE_MAX_PENALTY_FEE;
         c.claimWindow = WIDE_MAX_CLAIM_WINDOW;
