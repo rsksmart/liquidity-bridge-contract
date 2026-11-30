@@ -71,7 +71,7 @@ contract PegInContract is
     /// @notice Values read or computed while checking the deposit rules
     /// @param amount The first matching output, in wei
     /// @param cappedAmount min(amount, maxAmount)
-    /// @param fee The service fee on cappedAmount
+    /// @param pegInFee The service fee on cappedAmount
     /// @param smallestOutputSats The smallest matching output, in satoshis
     /// @param opReturnFault Why the first OP_RETURN is invalid, when the result is InvalidOpReturn
     /// @param maxGasLimit The gas the OP_RETURN requests
@@ -82,7 +82,7 @@ contract PegInContract is
     struct DepositTerms {
         uint256 amount;
         uint256 cappedAmount;
-        uint256 fee;
+        uint256 pegInFee;
         uint256 smallestOutputSats;
         BtcTransactionReader.OpReturnFault opReturnFault;
         uint256 maxGasLimit;
@@ -601,8 +601,8 @@ contract PegInContract is
         terms.amount = firstSats * Flyover.SAT_TO_WEI_CONVERSION;
         if (terms.amount < configuration.minAmount) return (DepositRuleResult.AmountBelowMinimum, terms);
         terms.cappedAmount = _min(terms.amount, configuration.maxAmount);
-        terms.fee = _configurations.calculatePegInFee(terms.cappedAmount);
-        if (terms.cappedAmount < terms.fee + configuration.claimGasFee) {
+        terms.pegInFee = _configurations.calculatePegInFee(terms.cappedAmount);
+        if (terms.cappedAmount < terms.pegInFee + configuration.claimGasFee) {
             return (DepositRuleResult.AmountBelowDeduction, terms);
         }
         BtcTransactionReader.FlyoverOpReturn memory opReturn = BtcTransactionReader.readFlyoverOpReturn(outputs);
@@ -681,16 +681,16 @@ contract PegInContract is
         uint256 gasLimit = terms.hasCall ? terms.maxGasLimit : _MAX_REFUND_GAS_LIMIT;
         uint256 gasPrice = _cappedGasPrice(tx.gasprice, block.basefee, maxGasPriceAboveBaseFee);
         uint256 callGasFee = _forwardedGasFee(gasLimit, gasPrice);
-        uint256 remainingAmount = terms.cappedAmount - terms.fee - claimGasFee;
+        uint256 remainingAmount = terms.cappedAmount - terms.pegInFee - claimGasFee;
         if (callGasFee > remainingAmount) revert CallGasFeeTooHigh(callGasFee, remainingAmount);
         // Settlement pays rskAddr the part of the deposit above the cap, from the bridge release
-        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.fee + claimGasFee + callGasFee);
+        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.pegInFee + claimGasFee + callGasFee);
 
         _pegInClaims[pegInId] = PegInClaim({
             claimer: msg.sender,
             success: true,
             frontedAmount: netToUser,
-            feeAtClaim: terms.fee,
+            feeAtClaim: terms.pegInFee,
             gasFeeAtClaim: claimGasFee + callGasFee,
             requestBlock: block.number
         });
