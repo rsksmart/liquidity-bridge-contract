@@ -39,7 +39,7 @@ contract PegInContract is
         OutputNotFound,
         OutputBelowBridgeMinimum,
         AmountBelowMinimum,
-        AmountBelowDeduction,
+        AmountBelowFee,
         InvalidOpReturn,
         CallGasOutOfRange
     }
@@ -101,6 +101,16 @@ contract PegInContract is
     uint256 constant private _MAX_REFUND_GAS_LIMIT = 2300;
     /// @dev Gas that Rootstock adds on top of the requested gas when a call sends RBTC
     uint256 constant private _CALL_STIPEND = 2300;
+    /// @dev The Rootstock calldata cost of a non-zero byte, charged before any code runs. A zero byte
+    /// costs 4, but every byte is charged at 16
+    uint256 constant private _CALLDATA_GAS_PER_BYTE = 16;
+    /// @dev The gas of requestPegIn that is charged as a fixed amount instead of measured:
+    /// - 21,000: the base cost of a Rootstock transaction, charged before any code runs
+    /// - 66,000: the confirmations check, for a deposit up to 100 BTC blocks deep
+    /// - 160,000: the gas before and after the measured part
+    /// - 12,000: the calldata outside btcTxSerialized, which has a fixed size: 228 bytes, up to 31
+    ///   bytes of padding and up to 14 merkle hashes
+    uint256 constant private _FIXED_REQUEST_GAS = 259_000;
     uint256 constant private _BASIS_POINTS = 10_000;
     uint256 constant private _BTC_HEADER_LENGTH = 80;
     /// @dev Gas the contract call needs on top of maxGasLimit before the destination starts. On
@@ -298,6 +308,7 @@ contract PegInContract is
         uint256 merkleBranchPath,
         bytes32[] calldata merkleBranchHashes
     ) external payable nonReentrant whenNotHardPaused override returns (bytes32 pegInId) {
+        uint256 gasStart = gasleft();
         if(!_collateralManagement.isRegistered(_PEG_TYPE, msg.sender)) {
             revert Flyover.ProviderNotRegistered(msg.sender);
         }
@@ -315,25 +326,14 @@ contract PegInContract is
             revert AddressNotRegistered(rskAddr);
         }
         IFlyoverConfigurations.PegInConfiguration memory configuration = _configurations.getPegInConfiguration();
-        (DepositRuleResult result, DepositTerms memory terms) =
-            _checkDepositRules(rskAddr, btcTxSerialized, configuration);
-        if (result == DepositRuleResult.OutputNotFound) revert DepositOutputNotFound(rskAddr, btcTxHash);
-        if (result == DepositRuleResult.OutputBelowBridgeMinimum) {
-            revert DepositBelowBridgeMinimum(terms.smallestOutputSats, _BRIDGE_MIN_DEPOSIT_SATS);
-        }
-        if (result == DepositRuleResult.AmountBelowMinimum) {
-            revert PegInBelowMinimum(terms.amount, configuration.minAmount);
-        }
+        DepositTerms memory terms = _requireClaimableDeposit(rskAddr, btcTxSerialized, btcTxHash, configuration);
+        uint256 bridgeGas = gasleft();
         _requirePegInConfirmations(terms.amount, btcTxHash, btcBlockHash, merkleBranchPath, merkleBranchHashes);
-        if (result == DepositRuleResult.AmountBelowDeduction) revert IncorrectFronting(0, msg.value);
-        if (result == DepositRuleResult.InvalidOpReturn) revert InvalidOpReturn(terms.opReturnFault);
-        if (result == DepositRuleResult.CallGasOutOfRange) {
-            revert CallGasOutOfRange(terms.maxGasLimit, configuration.maxCallGas);
-        }
+        // The bridge call costs more gas with each new BTC block, so it is charged as a fixed amount
+        bridgeGas -= gasleft();
 
-        _recordClaimAndPay(
-            pegInId, rskAddr, terms, configuration.claimGasFee, configuration.maxGasPriceAboveBaseFee
-        );
+        uint256 requestGas = _requestGas(gasStart, bridgeGas, btcTxSerialized.length);
+        _recordClaimAndPay(pegInId, rskAddr, terms, requestGas, configuration.maxGasPriceAboveBaseFee);
     }
 
     /// @inheritdoc IPegInCommitFirst
@@ -602,9 +602,7 @@ contract PegInContract is
         if (terms.amount < configuration.minAmount) return (DepositRuleResult.AmountBelowMinimum, terms);
         terms.cappedAmount = _min(terms.amount, configuration.maxAmount);
         terms.pegInFee = _configurations.calculatePegInFee(terms.cappedAmount);
-        if (terms.cappedAmount < terms.pegInFee + configuration.claimGasFee) {
-            return (DepositRuleResult.AmountBelowDeduction, terms);
-        }
+        if (terms.cappedAmount < terms.pegInFee) return (DepositRuleResult.AmountBelowFee, terms);
         BtcTransactionReader.FlyoverOpReturn memory opReturn = BtcTransactionReader.readFlyoverOpReturn(outputs);
         if (!opReturn.found) return (DepositRuleResult.Accepted, terms);
         if (opReturn.fault != BtcTransactionReader.OpReturnFault.None) {
@@ -619,6 +617,35 @@ contract PegInContract is
         terms.destination = opReturn.destination;
         terms.opReturnData = opReturn.data;
         return (DepositRuleResult.Accepted, terms);
+    }
+
+    /// @notice Reverts with the error of the first deposit rule the deposit fails; returns its terms
+    /// otherwise
+    /// @param rskAddr The RSK destination address of the peg-in
+    /// @param btcTxSerialized The witness-stripped raw deposit transaction
+    /// @param btcTxHash The hash of btcTxSerialized
+    /// @param configuration The active peg-in configuration
+    /// @return terms The values read or computed by {_checkDepositRules}
+    function _requireClaimableDeposit(
+        address rskAddr,
+        bytes calldata btcTxSerialized,
+        bytes32 btcTxHash,
+        IFlyoverConfigurations.PegInConfiguration memory configuration
+    ) private view returns (DepositTerms memory terms) {
+        DepositRuleResult result;
+        (result, terms) = _checkDepositRules(rskAddr, btcTxSerialized, configuration);
+        if (result == DepositRuleResult.OutputNotFound) revert DepositOutputNotFound(rskAddr, btcTxHash);
+        if (result == DepositRuleResult.OutputBelowBridgeMinimum) {
+            revert DepositBelowBridgeMinimum(terms.smallestOutputSats, _BRIDGE_MIN_DEPOSIT_SATS);
+        }
+        if (result == DepositRuleResult.AmountBelowMinimum) {
+            revert PegInBelowMinimum(terms.amount, configuration.minAmount);
+        }
+        if (result == DepositRuleResult.AmountBelowFee) revert IncorrectFronting(0, msg.value);
+        if (result == DepositRuleResult.InvalidOpReturn) revert InvalidOpReturn(terms.opReturnFault);
+        if (result == DepositRuleResult.CallGasOutOfRange) {
+            revert CallGasOutOfRange(terms.maxGasLimit, configuration.maxCallGas);
+        }
     }
 
     /// @notice Reverts unless the bridge accepts the proof and its confirmations meet the configured tier for amount
@@ -664,34 +691,34 @@ contract PegInContract is
     }
 
     /// @notice Records the claim, then pays rskAddr or makes the OP_RETURN contract call
-    /// @dev The LP fronts exactly what the destination receives. Settlement repays the LP the fee,
-    /// claimGasFee and callGasFee through the claim record.
+    /// @dev The LP fronts exactly what the destination receives. Settlement repays the LP pegInFee
+    /// and gasFee through the claim record.
     /// @param pegInId The id of the claimed peg-in
     /// @param rskAddr The RSK destination address of the peg-in
     /// @param terms The deposit terms from {_checkDepositRules}
-    /// @param claimGasFee The flat gas fee of the active configuration
+    /// @param requestGas The gas of requestPegIn without the forwarded gas, from {_requestGas}
     /// @param maxGasPriceAboveBaseFee The gas price cap of the active configuration
     function _recordClaimAndPay(
         bytes32 pegInId,
         address rskAddr,
         DepositTerms memory terms,
-        uint256 claimGasFee,
+        uint256 requestGas,
         uint256 maxGasPriceAboveBaseFee
     ) private {
         uint256 gasLimit = terms.hasCall ? terms.maxGasLimit : _MAX_REFUND_GAS_LIMIT;
         uint256 gasPrice = _cappedGasPrice(tx.gasprice, block.basefee, maxGasPriceAboveBaseFee);
-        uint256 callGasFee = _forwardedGasFee(gasLimit, gasPrice);
-        uint256 remainingAmount = terms.cappedAmount - terms.pegInFee - claimGasFee;
-        if (callGasFee > remainingAmount) revert CallGasFeeTooHigh(callGasFee, remainingAmount);
+        uint256 gasFee = _gasFee(requestGas, gasLimit, gasPrice);
+        uint256 remainingAmount = terms.cappedAmount - terms.pegInFee;
+        if (gasFee > remainingAmount) revert GasFeeTooHigh(gasFee, remainingAmount);
         // Settlement pays rskAddr the part of the deposit above the cap, from the bridge release
-        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.pegInFee + claimGasFee + callGasFee);
+        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.pegInFee + gasFee);
 
         _pegInClaims[pegInId] = PegInClaim({
             claimer: msg.sender,
             success: true,
             frontedAmount: netToUser,
             feeAtClaim: terms.pegInFee,
-            gasFeeAtClaim: claimGasFee + callGasFee,
+            gasFeeAtClaim: gasFee,
             requestBlock: block.number
         });
         // Stored as paid before the call: a failed call also reverts anything the destination
@@ -704,27 +731,40 @@ contract PegInContract is
             PegInClaim storage claim = _pegInClaims[pegInId];
             claim.success = false;
             claim.frontedAmount = 0;
-            // The LP keeps the RBTC it fronted, so settlement repays only the fees: fee,
-            // claimGasFee and callGasFee
+            // The LP keeps the RBTC it fronted, so settlement repays only pegInFee and gasFee
             _increaseBalance(msg.sender, msg.value);
         }
         emit PegInRequested(
-            pegInId, msg.sender, rskAddr, terms.amount, netToUser, success, destination, callGasFee
+            pegInId, msg.sender, rskAddr, terms.amount, netToUser, success, destination, gasFee
         );
     }
 
-    /// @notice The callGasFee: what the user pays for the gas forwarded to the destination
-    /// @dev Charges the gas forwarded, not the gas used, because the value sent must be fixed
-    /// before the call. The stipend is charged even when netToUser is 0 and Rootstock adds no
-    /// stipend; the destination then receives nothing either way.
+    /// @notice The gasFee: what the user pays for the LP's gas
+    /// @dev Charges the gas forwarded to the destination, not the gas it used, because the value
+    /// sent must be fixed before the call.
+    /// @param requestGas The gas of requestPegIn without the forwarded gas, from {_requestGas}
     /// @param gasLimit The gas requested for the call, before the stipend
     /// @param gasPrice The price of one unit of gas, in wei
     /// @return The fee, in wei
-    function _forwardedGasFee(uint256 gasLimit, uint256 gasPrice) private pure returns (uint256) {
-        return (gasLimit + _CALL_STIPEND) * gasPrice;
+    function _gasFee(uint256 requestGas, uint256 gasLimit, uint256 gasPrice) private pure returns (uint256) {
+        return (requestGas + gasLimit + _CALL_STIPEND) * gasPrice;
     }
 
-    /// @notice The gas price that callGasFee uses
+    /// @notice The gas of requestPegIn without the gas forwarded to the destination
+    /// @param gasStart gasleft() at the start of requestPegIn
+    /// @param bridgeGas The gas the confirmations check used
+    /// @param btcTxLength The length of the raw deposit transaction, in bytes
+    /// @return The gas, in gas units
+    function _requestGas(uint256 gasStart, uint256 bridgeGas, uint256 btcTxLength)
+        private
+        view
+        returns (uint256)
+    {
+        uint256 measured = gasStart - gasleft() - bridgeGas;
+        return measured + _FIXED_REQUEST_GAS + _CALLDATA_GAS_PER_BYTE * btcTxLength;
+    }
+
+    /// @notice The gas price that gasFee uses
     /// @dev The LP chooses tx.gasprice and can pay more to be mined sooner. The cap limits how much
     /// of that the user pays.
     /// @param gasPrice The gas price of the LP's transaction, in wei

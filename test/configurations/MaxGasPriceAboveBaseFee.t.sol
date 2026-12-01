@@ -61,7 +61,7 @@ contract MaxGasPriceAboveBaseFeeTest is ConfigurationsTestBase {
         config.queueChange(c);
     }
 
-    /// @notice 0 is a valid value: callGasFee then uses at most block.basefee
+    /// @notice 0 is a valid value: gasFee then uses at most block.basefee
     function test_queueChange_then_applyChange_accepts_zero_maxGasPriceAboveBaseFee()
         public
     {

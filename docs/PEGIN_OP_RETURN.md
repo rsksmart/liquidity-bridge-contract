@@ -49,27 +49,37 @@ In a Bitcoin script, a push opcode states how many bytes follow. `BtcUtils.parse
 
 ## The contract call
 
-`requestPegIn` checks the payload with the deposit rules, then makes the call. Without an OP_RETURN, the LP pays `rskAddr` with 2,300 gas, and the user pays for that gas by the same rule as for a call (rule 3).
+`requestPegIn` checks the payload with the deposit rules, then makes the call. Without an OP_RETURN, the LP pays `rskAddr` with 2,300 gas, and the user pays for the gas by the same rule as for a call (rule 3).
 
 1. **`maxGasLimit` must be greater than 0 and at most `PegInConfiguration.maxCallGas`.** Otherwise `requestPegIn` reverts with `CallGasOutOfRange`. `maxCallGas = 0` turns contract calls off.
 2. **The call gets `maxGasLimit` gas.** The LP cannot change it. When the call sends value, Rootstock adds a 2,300-gas stipend on top. If the LP's transaction has too little gas left to forward all of it, `requestPegIn` reverts with `InsufficientCallGas`, and the LP can retry with more gas.
-3. **The user pays `callGasFee = (maxGasLimit + 2300) * gasPrice`.** The 2,300 is the stipend. This is the gas forwarded, not the gas used, because the value sent must be fixed before the call. `gasPrice` is `tx.gasprice`, capped at `block.basefee * (10,000 + maxGasPriceAboveBaseFee) / 10,000`. The LP can pay a higher gas price, but the user pays at most the cap. If `callGasFee` is more than `min(amount, maxAmount) - fee - claimGasFee`, `requestPegIn` reverts with `CallGasFeeTooHigh`.
-4. **The LP fronts exactly what the destination receives: `netToUser = min(amount, maxAmount) - fee - claimGasFee - callGasFee`.** The LP computes `callGasFee` with the `gasPrice` of rule 3. `msg.value` must be exact, so the LPS keeps `tx.gasprice` below the cap, with a margin: then `gasPrice` is `tx.gasprice`, and the LP knows `callGasFee` when it signs. Settlement repays the LP `netToUser` plus all the fees, `callGasFee` included.
-5. **If the call fails, the LP keeps all it fronted.** The claim is marked failed, and settlement repays the LP only `fee`, `claimGasFee` and `callGasFee`. The rest of the release goes to `rskAddr`, the refund address.
+3. **The user pays `gasFee = (requestGas + maxGasLimit + 2300) * gasPrice`.** `requestGas` is the gas of `requestPegIn` itself (see [Why the gas is measured](#why-the-gas-is-measured)). The 2,300 is the stipend. The gas forwarded to the destination is charged, not the gas it used, because the value sent must be fixed before the call. `gasPrice` is `tx.gasprice`, capped at `block.basefee * (10,000 + maxGasPriceAboveBaseFee) / 10,000`. The LP can pay a higher gas price, but the user pays at most the cap. If `gasFee` is more than `min(amount, maxAmount) - pegInFee`, `requestPegIn` reverts with `GasFeeTooHigh`.
+4. **The LP fronts exactly what the destination receives: `netToUser = min(amount, maxAmount) - pegInFee - gasFee`.** The LPS gets `netToUser` from a simulation of its transaction: a wrong `msg.value` reverts with `IncorrectFronting(expected, actual)`. `msg.value` must be exact, so the LPS keeps `tx.gasprice` below the cap, with a margin: then `gasPrice` is `tx.gasprice`, and the simulation gives the value the mined transaction needs. Settlement repays the LP `netToUser`, `pegInFee` and `gasFee`.
+5. **If the call fails, the LP keeps all it fronted.** The claim is marked failed, and settlement repays the LP only `pegInFee` and `gasFee`. The rest of the release goes to `rskAddr`, the refund address.
 6. **An unclaimed deposit makes no call.** `resolvePegIn` pays `rskAddr`.
 
 ## Why `msg.value` must be exact
 
 `requestPegIn` only fronts the user's money. It returns nothing to the LP, except the whole `msg.value` when the destination refuses the payment. Every repayment to the LP happens in `resolvePegIn`.
 
-Above the cap, `callGasFee` depends on the `block.basefee` of the block that includes the transaction. The LP cannot know that value when it signs. Accepting a `msg.value` above `netToUser` would fix this, but the claim would then have to store the excess until `resolvePegIn` returns it. Instead, the LPS keeps `tx.gasprice` below the cap. An LP that bids above the cap to win a race accepts that a base-fee change before inclusion makes `requestPegIn` revert with `IncorrectFronting`.
+Above the cap, `gasFee` depends on the `block.basefee` of the block that includes the transaction. The LP cannot know that value when it signs. Accepting a `msg.value` above `netToUser` would fix this, but the claim would then have to store the excess until `resolvePegIn` returns it. Instead, the LPS keeps `tx.gasprice` below the cap. An LP that bids above the cap to win a race accepts that a base-fee change before inclusion makes `requestPegIn` revert with `IncorrectFronting`.
+
+## Why the gas is measured
+
+The LP pays the gas of `requestPegIn`, and the user repays it through `gasFee`. The gas grows with the deposit transaction: in the tests, about 380,000 gas for a normal deposit and 6,400,000 for a 3,000-byte one. A fixed charge would make small deposits pay too much or large deposits too little, and LPs must claim deposits of up to 3,000 bytes or be slashed.
+
+`requestPegIn` measures its gas with `gasleft()`, which measures only the gas the code uses. Before any code runs, Rootstock charges 21,000 per transaction and 16 gas per non-zero calldata byte, so `requestPegIn` adds 16 gas per byte of `btcTxSerialized` and `_FIXED_REQUEST_GAS`. `_FIXED_REQUEST_GAS` holds the 21,000, the rest of the calldata, which has a fixed size, and the parts of `requestPegIn` outside the measurement. The fee does not count `msg.data.length`: the ABI decoder ignores bytes after the arguments, so an LP could add zero bytes that cost it 4 gas each and charge the user 16. Rootstock prices gas by fixed rules, with no lower price for an account or slot used before in the transaction, so the same input and state use the same gas. The simulation of rule 4 therefore gives the same `gasFee` as the mined transaction.
+
+The bridge confirmations call is the exception. It costs 315 more gas for each new BTC block, so a block between the simulation and inclusion would change `gasFee` and make the claim revert. `requestPegIn` charges the confirmations check as a fixed 66,000 gas inside `_FIXED_REQUEST_GAS`, which covers a depth of 100 blocks. An LP that claims a deeper deposit pays the difference.
+
+`_FIXED_REQUEST_GAS` is measured in the tests. A Rootstock upgrade that changes gas prices needs a new measurement and a contract upgrade.
 
 ## Why `maxGasLimit` has limits
 
 - **0 is rejected.** With "0 means no cap", the call would get all the gas left in the LP's transaction. The LP sets that gas limit, and the user pays for all gas forwarded, so the LP would choose the user's fee.
 - **`maxCallGas` is the maximum.** A deposit that asks for more gas than an LP can send cannot be claimed. The deposit rules reject it, so its unclaimed settlement does not slash LPs. Without the maximum, one such deposit could slash all peg-in LPs.
 
-The maximum protects LPs; the call still gets the gas the user signed. Governance must keep `maxCallGas` well below the Rootstock block gas limit, and `(maxCallGas + 2300)` times the gas price cap below `minAmount` minus its fee and `claimGasFee`.
+The maximum protects LPs; the call still gets the gas the user signed. Governance must keep `maxCallGas` well below the Rootstock block gas limit, and `(maxCallGas + 2300 + 6,400,000)` times the gas price cap below `minAmount` minus its fee. 6,400,000 is about the `requestGas` of a 3,000-byte deposit in the tests.
 
 ## Why an invalid OP_RETURN is not slashable
 

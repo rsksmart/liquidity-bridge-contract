@@ -15,7 +15,6 @@ abstract contract RequestPegInContractCallTestBase is ResolvePegInTestBase {
 
     function setUp() public override {
         super.setUp();
-        configurations.setClaimGasFee(CLAIM_GAS_FEE);
         recorder = new RecordingDestination();
         vm.fee(BASE_FEE);
         vm.txGasPrice(GAS_PRICE);
@@ -23,27 +22,26 @@ abstract contract RequestPegInContractCallTestBase is ResolvePegInTestBase {
 
     // ---- helpers ----
 
+    /// @dev min(amount, maxAmount) - pegInFee for the default deposit
     function _expected() internal pure returns (uint256) {
-        return DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT) - CLAIM_GAS_FEE;
+        return DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT);
     }
 
-    /// @dev The requested gas plus the 2,300-gas stipend, times the gas price capped at
-    /// DEFAULT_MAX_GAS_PRICE_ABOVE_BASE_FEE above block.basefee
-    function _gasFee(
-        uint256 gasLimit,
-        uint256 gasPrice
-    ) internal view returns (uint256) {
+    /// @dev What the LP fronts and the destination receives, read from a simulation
+    function _netToUser(bytes memory depositTx) internal returns (uint256) {
+        return _fronting(claimer, rskUser, depositTx);
+    }
+
+    /// @dev The gasFee for depositTx at the current gas price, read from a simulation
+    function _gasFee(bytes memory depositTx) internal returns (uint256) {
+        return _expected() - _netToUser(depositTx);
+    }
+
+    /// @dev tx.gasprice capped at DEFAULT_MAX_GAS_PRICE_ABOVE_BASE_FEE above block.basefee
+    function _cappedGasPrice() internal view returns (uint256) {
         uint256 cap = (block.basefee *
             (10_000 + DEFAULT_MAX_GAS_PRICE_ABOVE_BASE_FEE)) / 10_000;
-        return (gasLimit + 2300) * (gasPrice < cap ? gasPrice : cap);
-    }
-
-    /// @dev What the LP fronts and the destination receives
-    function _netToUser(
-        uint256 gasLimit,
-        uint256 gasPrice
-    ) internal view returns (uint256) {
-        return _expected() - _gasFee(gasLimit, gasPrice);
+        return tx.gasprice < cap ? tx.gasprice : cap;
     }
 
     function _callTx(

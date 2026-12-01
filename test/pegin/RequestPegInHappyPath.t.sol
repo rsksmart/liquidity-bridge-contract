@@ -30,10 +30,9 @@ contract RequestPegInHappyPathTest is RequestPegInTestBase {
     }
 
     function test_happyPath_claimRecordAndDelivery() public {
-        configurations.setClaimGasFee(CLAIM_GAS_FEE);
         uint256 amount = DEFAULT_AMOUNT;
         uint256 fee = _expectedFee(amount);
-        uint256 expectedNet = amount - fee - CLAIM_GAS_FEE;
+        uint256 expectedNet = amount - fee;
         bytes memory btcTx = _defaultTx();
         bytes32 pegInId = _pegInIdForTx(rskUser, btcTx);
 
@@ -87,8 +86,8 @@ contract RequestPegInHappyPathTest is RequestPegInTestBase {
         assertEq(feeAtClaim, fee, "claim.feeAtClaim == fee at call time");
         assertEq(
             _readGasFeeAtClaim(pegInId),
-            CLAIM_GAS_FEE,
-            "claim.gasFeeAtClaim"
+            0,
+            "claim.gasFeeAtClaim at a zero gas price"
         );
         assertEq(requestBlock, block.number, "claim.requestBlock");
         assertEq(
