@@ -80,7 +80,7 @@ collect_digest() {
             | (.deployedBytecode.object // "" | ltrimstr("0x")) as $runtime
             | select($creation != "" or $runtime != "")
             | [$t.key, $t.value, (.metadata.compiler.version // ""), $creation, $runtime] | @tsv' \
-        | grep -E "^${SRC_DIR}/" | grep -vE "$PRODUCTION_EXCLUDE" > "$raw" || true
+        | awk -F'\t' -v src="^${SRC_DIR}/" -v ex="$PRODUCTION_EXCLUDE" '$1 ~ src && $1 !~ ex' > "$raw"
 
     local src name ver creation runtime
     while IFS=$'\t' read -r src name ver creation runtime; do

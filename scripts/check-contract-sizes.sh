@@ -54,7 +54,7 @@ SIZES="$(find "$OUT_DIR" -type f -name '*.json' -not -path "${OUT_DIR}/build-inf
         | (.deployedBytecode.object // "" | ltrimstr("0x")) as $code
         | select($code != "")
         | [$t.key, $t.value, (($code | length) / 2 | floor)] | @tsv' \
-    | grep -E $'^src/[^\t]*\t' | grep -vE "$PRODUCTION_EXCLUDE" | sort -u)"
+    | awk -F'\t' -v ex="$PRODUCTION_EXCLUDE" '$1 ~ /^src\// && $1 !~ ex' | sort -u)"
 
 if [ -z "$SIZES" ]; then
     echo "::error::no production contracts found under src/ in ${OUT_DIR}/"
