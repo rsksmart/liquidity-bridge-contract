@@ -16,7 +16,7 @@ interface IPegInCommitFirst {
     /// @param rskAddr The RSK destination address of the peg-in
     /// @param amount The gross peg-in amount, in wei — the deposit output's satoshi value
     /// scaled by 10**10, never a caller-supplied figure
-    /// @param netToUser The amount sent to destination, in wei: min(amount, maxAmount) - pegInFee -
+    /// @param netToUser The amount sent to destination, in wei: min(amount, maxAmount) - callFee -
     /// gasFee; delivered only when callSuccess is true. For a deposit above
     /// maxAmount, settlement pays rskAddr the part above maxAmount
     /// @param callSuccess Whether the destination accepted the RBTC, or the contract call
@@ -48,7 +48,7 @@ interface IPegInCommitFirst {
     /// @param registrant The registrant paid the registration fee; address(0) when no fee
     /// was paid (already paid on an earlier peg-in)
     /// @param released The amount the bridge released to the contract, in wei
-    /// @param claimerPayout The claimer's payout, in wei: the fronted advance + pegInFee + gasFee
+    /// @param claimerPayout The claimer's payout, in wei: the fronted advance + callFee + gasFee
     /// - registrantFee, capped at released, + any remainder for the user that was dust
     /// @param registrantFee The registrant fee paid, in wei; 0 when none was paid
     /// @param userPayout The amount sent to the destination address, in wei: released above
@@ -192,10 +192,10 @@ interface IPegInCommitFirst {
     /// @param required The gas the call needs: maxGasLimit plus the cost of the CALL itself
     error InsufficientCallGas(uint256 gasLeft, uint256 required);
 
-    /// @notice Reverts requestPegIn when gasFee is more than the amount left after pegInFee
+    /// @notice Reverts requestPegIn when gasFee is more than the amount left after callFee
     /// @dev The LP can retry with a lower gas price.
     /// @param gasFee As in {PegInRequested}, in wei
-    /// @param remainingAmount min(amount, maxAmount) - pegInFee, in wei
+    /// @param remainingAmount min(amount, maxAmount) - callFee, in wei
     error GasFeeTooHigh(uint256 gasFee, uint256 remainingAmount);
 
     /// @notice Reverts requestPegIn when msg.value is not the required fronting
@@ -219,19 +219,19 @@ interface IPegInCommitFirst {
     /// from the same bytes, so the SPV proof, the peg-in id and the amount provably describe
     /// one transaction. Nothing about the deposit's value is caller-supplied.
     ///
-    /// Payable: msg.value must equal min(amount, maxAmount) - pegInFee - gasFee, where pegInFee
+    /// Payable: msg.value must equal min(amount, maxAmount) - callFee - gasFee, where callFee
     /// is on the capped amount and gasFee is as in {PegInRequested}. A simulation of the call
     /// with a wrong msg.value reverts with {IncorrectFronting}, which gives the exact value. When
     /// tx.gasprice is above the cap, gasFee depends on the block.basefee of the block that
     /// includes the transaction. maxAmount limits what one provider advances per peg-in.
     ///
-    /// Settlement distributes any bridge release above the fronted amount + pegInFee + gasFee.
+    /// Settlement distributes any bridge release above the fronted amount + callFee + gasFee.
     /// A remainder greater than dustThreshold is sent to rskAddr with a 2,300-gas call;
     /// if the send fails, it is credited to rskAddr's balance, and only rskAddr can withdraw it.
     /// A remainder at or below dustThreshold is credited to the claimer instead.
     /// Contract destinations must accept the send or be able to call withdraw.
     ///
-    /// The claim record stores the claimer, the fronted amount, pegInFee and gasFee at claim
+    /// The claim record stores the claimer, the fronted amount, callFee and gasFee at claim
     /// time, because the configuration can change before settlement pays the claimer back
     /// (~17 hours later).
     ///

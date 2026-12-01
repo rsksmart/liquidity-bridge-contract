@@ -69,9 +69,9 @@ Sources: [#509](https://github.com/rsksmart/liquidity-bridge-contract/pull/509#p
 
 `maxCallGas` is the configured upper limit for the `maxGasLimit` that a deposit's OP_RETURN requests.
 
-**What happens.** The gas fee is `(requestGas + maxGasLimit + 2300) * gasPrice`. `requestGas` is the gas of `requestPegIn` itself, and it grows with the deposit transaction: in the tests, about 380,000 gas for a normal deposit and 6,400,000 for a 3,000-byte one. 2,300 is the gas that Rootstock adds when a call sends RBTC. `gasPrice` is `tx.gasprice`, capped at `maxGasPriceAboveBaseFee` above `block.basefee`. A plain payment to `rskAddr` uses 2,300 as `maxGasLimit`. The gas fee must fit in the amount that is left after `pegInFee`. If it does not fit, `requestPegIn` reverts with `GasFeeTooHigh`, and no LP can claim the deposit. The same happens when `maxGasLimit` is more gas than a Rootstock block can hold. In both cases the deposit rules still accept the deposit, so its unclaimed settlement slashes the LPs.
+**What happens.** The gas fee is `(requestGas + maxGasLimit + 2300) * gasPrice`. `requestGas` is the gas of `requestPegIn` itself, and it grows with the deposit transaction: in the tests, about 380,000 gas for a normal deposit and 6,400,000 for a 3,000-byte one. 2,300 is the gas that Rootstock adds when a call sends RBTC. `gasPrice` is `tx.gasprice`, capped at `maxGasPriceAboveBaseFee` above `block.basefee`. A plain payment to `rskAddr` uses 2,300 as `maxGasLimit`. The gas fee must fit in the amount that is left after `callFee`. If it does not fit, `requestPegIn` reverts with `GasFeeTooHigh`, and no LP can claim the deposit. The same happens when `maxGasLimit` is more gas than a Rootstock block can hold. In both cases the deposit rules still accept the deposit, so its unclaimed settlement slashes the LPs.
 
-The fault can appear without any change to `maxCallGas`. Raising the fee, or lowering `maxAmount` or `minAmount`, makes the amount left after `pegInFee` smaller, so the same gas fee can become larger than it.
+The fault can appear without any change to `maxCallGas`. Raising the fee, or lowering `maxAmount` or `minAmount`, makes the amount left after `callFee` smaller, so the same gas fee can become larger than it.
 
 **Example.** `minAmount` is 0.005 RBTC and the fixed fee is 0.00499999 RBTC, so 1 satoshi is left after the fee. A normal deposit with a 500,000-gas call needs about 880,000 gas, which costs about 5,300 satoshi at 0.06 gwei. A plain payment needs about 380,000 gas, which costs about 2,300 satoshi, so it also reverts.
 
@@ -80,7 +80,7 @@ The fault can appear without any change to `maxCallGas`. Raising the fee, or low
 **Check.** Do this check for every change to `maxCallGas`, `maxGasPriceAboveBaseFee`, a fee, `minAmount` or `maxAmount`:
 
 1. Calculate the largest gas fee: `(6,400,000 + maxCallGas + 2300) * Rootstock minimum gas price * (10,000 + maxGasPriceAboveBaseFee) / 10,000`. 6,400,000 is about the `requestGas` of a 3,000-byte deposit.
-2. Calculate what is left of the smallest deposit: `minAmount - pegInFee`.
+2. Calculate what is left of the smallest deposit: `minAmount - callFee`.
 3. Make sure that the result of step 1 is much smaller than the result of step 2. Miners can raise the minimum gas price, so keep a margin.
 4. Make sure that `maxCallGas` is much smaller than the Rootstock block gas limit of 10,000,000 gas.
 
