@@ -58,3 +58,79 @@ jobs:
       #     github-token: ${{ secrets.GITHUB_TOKEN }}
       # - name: Reproduce build
       #   run: npm publish --dry-run
+
+  build-quality:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: write # sticky contract size comment
+    env:
+      # Quality-gate runtime size target in bytes
+      CONTRACT_MAX_RUNTIME_SIZE: "20000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: NPM Login
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm config set //npm.pkg.github.com/:_authToken "$GITHUB_TOKEN"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.3.1
+
+      - name: Check contract sizes
+        id: sizes
+        env:
+          SIZE_REPORT_FILE: ${{ runner.temp }}/contract-size-report.md
+        run: bash scripts/check-contract-sizes.sh
+
+      - name: Comment contract size report on PR
+        # Fork PRs get a read-only token, so they only see the job summary
+        if: >-
+          !cancelled() && steps.sizes.outcome != 'skipped' &&
+          github.event_name == 'pull_request' &&
+          !github.event.pull_request.head.repo.fork
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SIZES_OUTCOME: ${{ steps.sizes.outcome }}
+          REPORT_FILE: ${{ runner.temp }}/contract-size-report.md
+        run: |
+          if [ ! -s "$REPORT_FILE" ]; then
+            echo "No size report was produced; skipping comment."
+            exit 0
+          fi
+          marker='<!-- contract-size-check -->'
+          comment_id="$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"${marker}\"))) | .id" | head -n1)"
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/${REPO}/issues/comments/${comment_id}" -F body=@"$REPORT_FILE" >/dev/null
+            echo "Updated size comment ${comment_id}"
+          elif [ "$SIZES_OUTCOME" = "failure" ]; then
+            gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F body=@"$REPORT_FILE" >/dev/null
+            echo "Created size comment"
+          else
+            echo "All contracts within limit and no previous comment; nothing to post."
+          fi
+
+      - name: Verify bytecode determinism
+        # Run even when the size check fails so both results are reported
+        if: ${{ !cancelled() && steps.sizes.outcome != 'skipped' }}
+        env:
+          EXPECTED_SOLC: "0.8.25"
+        run: bash scripts/check-bytecode-determinism.sh

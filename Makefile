@@ -188,6 +188,8 @@ help:
 	@echo "Build & Clean:"
 	@echo "  clean             - Clean build artifacts"
 	@echo "  build             - Build contracts"
+	@echo "  check-sizes       - Fail if a production contract exceeds CONTRACT_MAX_RUNTIME_SIZE (default 20000 B)"
+	@echo "  check-bytecode    - Verify production bytecode is reproducible across build paths"
 	@echo ""
 	@echo "Testing:"
 	@echo "  test              - Run all tests (unit + fuzz)"
@@ -800,6 +802,14 @@ refund-user-pegout-broadcast:
 build:
 	@echo "Building contracts..."
 	forge build
+
+.PHONY: check-sizes
+check-sizes:
+	bash scripts/check-contract-sizes.sh
+
+.PHONY: check-bytecode
+check-bytecode:
+	bash scripts/check-bytecode-determinism.sh
 
 # Run all tests (unit + fuzz)
 .PHONY: test
