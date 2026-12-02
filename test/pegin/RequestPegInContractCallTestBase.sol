@@ -22,7 +22,7 @@ abstract contract RequestPegInContractCallTestBase is ResolvePegInTestBase {
 
     // ---- helpers ----
 
-    /// @dev min(amount, maxAmount) - pegInFee for the default deposit
+    /// @dev min(amount, maxAmount) - callFee for the default deposit
     function _expected() internal pure returns (uint256) {
         return DEFAULT_AMOUNT - _expectedFee(DEFAULT_AMOUNT);
     }

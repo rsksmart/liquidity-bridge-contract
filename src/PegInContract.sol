@@ -71,7 +71,7 @@ contract PegInContract is
     /// @notice Values read or computed while checking the deposit rules
     /// @param amount The first matching output, in wei
     /// @param cappedAmount min(amount, maxAmount)
-    /// @param pegInFee The service fee on cappedAmount
+    /// @param callFee The service fee on cappedAmount
     /// @param smallestOutputSats The smallest matching output, in satoshis
     /// @param opReturnFault Why the first OP_RETURN is invalid, when the result is InvalidOpReturn
     /// @param maxGasLimit The gas the OP_RETURN requests
@@ -82,7 +82,7 @@ contract PegInContract is
     struct DepositTerms {
         uint256 amount;
         uint256 cappedAmount;
-        uint256 pegInFee;
+        uint256 callFee;
         uint256 smallestOutputSats;
         BtcTransactionReader.OpReturnFault opReturnFault;
         uint256 maxGasLimit;
@@ -601,8 +601,8 @@ contract PegInContract is
         terms.amount = firstSats * Flyover.SAT_TO_WEI_CONVERSION;
         if (terms.amount < configuration.minAmount) return (DepositRuleResult.AmountBelowMinimum, terms);
         terms.cappedAmount = _min(terms.amount, configuration.maxAmount);
-        terms.pegInFee = _configurations.calculatePegInFee(terms.cappedAmount);
-        if (terms.cappedAmount < terms.pegInFee) return (DepositRuleResult.AmountBelowFee, terms);
+        terms.callFee = _configurations.calculatePegInFee(terms.cappedAmount);
+        if (terms.cappedAmount < terms.callFee) return (DepositRuleResult.AmountBelowFee, terms);
         BtcTransactionReader.FlyoverOpReturn memory opReturn = BtcTransactionReader.readFlyoverOpReturn(outputs);
         if (!opReturn.found) return (DepositRuleResult.Accepted, terms);
         if (opReturn.fault != BtcTransactionReader.OpReturnFault.None) {
@@ -691,7 +691,7 @@ contract PegInContract is
     }
 
     /// @notice Records the claim, then pays rskAddr or makes the OP_RETURN contract call
-    /// @dev The LP fronts exactly what the destination receives. Settlement repays the LP pegInFee
+    /// @dev The LP fronts exactly what the destination receives. Settlement repays the LP callFee
     /// and gasFee through the claim record.
     /// @param pegInId The id of the claimed peg-in
     /// @param rskAddr The RSK destination address of the peg-in
@@ -708,16 +708,16 @@ contract PegInContract is
         uint256 gasLimit = terms.hasCall ? terms.maxGasLimit : _MAX_REFUND_GAS_LIMIT;
         uint256 gasPrice = _cappedGasPrice(tx.gasprice, block.basefee, maxGasPriceAboveBaseFee);
         uint256 gasFee = _gasFee(requestGas, gasLimit, gasPrice);
-        uint256 remainingAmount = terms.cappedAmount - terms.pegInFee;
+        uint256 remainingAmount = terms.cappedAmount - terms.callFee;
         if (gasFee > remainingAmount) revert GasFeeTooHigh(gasFee, remainingAmount);
         // Settlement pays rskAddr the part of the deposit above the cap, from the bridge release
-        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.pegInFee + gasFee);
+        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.callFee + gasFee);
 
         _pegInClaims[pegInId] = PegInClaim({
             claimer: msg.sender,
             success: true,
             frontedAmount: netToUser,
-            feeAtClaim: terms.pegInFee,
+            feeAtClaim: terms.callFee,
             gasFeeAtClaim: gasFee,
             requestBlock: block.number
         });
@@ -731,7 +731,7 @@ contract PegInContract is
             PegInClaim storage claim = _pegInClaims[pegInId];
             claim.success = false;
             claim.frontedAmount = 0;
-            // The LP keeps the RBTC it fronted, so settlement repays only pegInFee and gasFee
+            // The LP keeps the RBTC it fronted, so settlement repays only callFee and gasFee
             _increaseBalance(msg.sender, msg.value);
         }
         emit PegInRequested(
