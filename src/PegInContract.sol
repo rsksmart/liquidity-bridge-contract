@@ -52,22 +52,6 @@ contract PegInContract is
         bool success;
     }
 
-    /// @notice Claim record written by requestPegIn for later settlement
-    /// @param claimer The account that fronted RBTC; address(0) means unset
-    /// @param success Whether the RBTC payment to the user succeeded
-    /// @param frontedAmount The net amount delivered to the user; 0 when the payment failed
-    /// @param feeAtClaim The service fee snapshot at claim time
-    /// @param gasFeeAtClaim The gas fee snapshot at claim time
-    /// @param requestBlock The RSK block number of the claim
-    struct PegInClaim {
-        address claimer;
-        bool success;
-        uint256 frontedAmount;
-        uint256 feeAtClaim;
-        uint256 gasFeeAtClaim;
-        uint256 requestBlock;
-    }
-
     /// @notice Values read or computed while checking the deposit rules
     /// @param amount The first matching output, in wei
     /// @param cappedAmount min(amount, maxAmount)
@@ -404,6 +388,11 @@ contract PegInContract is
     function getBalance(address addr) external view override returns (uint256) {
         if (_reentrancyGuardEntered()) revert ReentrancyGuardReentrantCall();
         return _balances[addr];
+    }
+
+    /// @inheritdoc IPegInCommitFirst
+    function getPegInClaim(bytes32 pegInId) external view override returns (PegInClaim memory claim) {
+        return _pegInClaims[pegInId];
     }
 
     /// @dev Bridge fast-register with per-network BTC placeholder addresses. The bridge reads

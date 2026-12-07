@@ -128,6 +128,10 @@ contract RequestPegInHappyPathTest is RequestPegInTestBase {
 
         ) = _readClaim(pegInId);
         assertEq(storedClaimer, claimer, "claim recorded for the LP");
+        assertFalse(
+            pegInContract.getPegInClaim(pegInId).success,
+            "payment failed"
+        );
         assertEq(frontedAmount, 0, "nothing delivered to the user");
         assertEq(feeAtClaim, fee, "fee snapshot");
         assertEq(
@@ -309,5 +313,33 @@ contract RequestPegInHappyPathTest is RequestPegInTestBase {
             0
         );
         _requestPegInTx(claimer, rskUser, btcTx, net);
+    }
+
+    function test_getPegInClaim_returns_recorded_claim() public {
+        uint256 fee = _expectedFee(DEFAULT_AMOUNT);
+        uint256 net = DEFAULT_AMOUNT - fee;
+        bytes32 pegInId = _requestPegInTx(claimer, rskUser, _defaultTx(), net);
+
+        IPegInCommitFirst.PegInClaim memory claim = pegInContract.getPegInClaim(
+            pegInId
+        );
+
+        assertEq(claim.claimer, claimer, "claimer");
+        assertTrue(claim.success, "payment succeeded");
+        assertEq(claim.frontedAmount, net, "fronted amount");
+        assertEq(claim.feeAtClaim, fee, "fee snapshot");
+        assertEq(claim.gasFeeAtClaim, 0, "gas fee snapshot");
+        assertEq(claim.requestBlock, block.number, "claim block");
+    }
+
+    function test_getPegInClaim_returns_empty_claim_when_unclaimed()
+        public
+        view
+    {
+        IPegInCommitFirst.PegInClaim memory claim = pegInContract.getPegInClaim(
+            _pegInIdForTx(rskUser, _defaultTx())
+        );
+
+        _assertNoLpClaim(claim, address(0));
     }
 }

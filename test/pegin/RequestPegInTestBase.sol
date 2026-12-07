@@ -15,8 +15,8 @@ import {BtcUtils} from "@rsksmart/btc-transaction-solidity-helper/contracts/BtcU
 
 /// @title Base for commit-first requestPegIn tests
 /// @notice Deploys and wires a PegInContract against a real PegInAddressRegistry (seeded through
-/// its harness) and a settable FlyoverConfigurationsMock, and reads the private claim record
-/// through storage slots (no production getter exists on the implementation under test).
+/// its harness) and a settable FlyoverConfigurationsMock, and reads the claim record through
+/// storage slots or getPegInClaim.
 abstract contract RequestPegInTestBase is PegInTestBase {
     /// @dev Storage slot of PegInContract._pegInClaims under the lockfile-pinned OpenZeppelin
     /// 5.5.0 remapping in foundry.toml (contracts package under node_modules). OZ 5.5+ stores
@@ -198,41 +198,21 @@ abstract contract RequestPegInTestBase is PegInTestBase {
             uint256 requestBlock
         )
     {
-        return _readClaimFrom(pegInContract, pegInId);
-    }
-
-    function _readClaimFrom(
-        PegInContract target,
-        bytes32 pegInId
-    )
-        internal
-        view
-        returns (
-            address claimerAddr,
-            uint256 frontedAmount,
-            uint256 feeAtClaim,
-            uint256 requestBlock
-        )
-    {
-        uint256 base = _claimSlot(pegInId);
-        claimerAddr = address(
-            uint160(uint256(vm.load(address(target), bytes32(base))))
+        IPegInCommitFirst.PegInClaim memory claim = pegInContract.getPegInClaim(
+            pegInId
         );
-        frontedAmount = uint256(vm.load(address(target), bytes32(base + 1)));
-        feeAtClaim = uint256(vm.load(address(target), bytes32(base + 2)));
-        requestBlock = uint256(vm.load(address(target), bytes32(base + 4)));
+        return (
+            claim.claimer,
+            claim.frontedAmount,
+            claim.feeAtClaim,
+            claim.requestBlock
+        );
     }
 
     function _readGasFeeAtClaim(
         bytes32 pegInId
     ) internal view returns (uint256) {
-        return
-            uint256(
-                vm.load(
-                    address(pegInContract),
-                    bytes32(_claimSlot(pegInId) + 3)
-                )
-            );
+        return pegInContract.getPegInClaim(pegInId).gasFeeAtClaim;
     }
 
     /// @notice Deploys a recipient that refuses RBTC, registers it, and builds a deposit to it.
@@ -522,5 +502,17 @@ abstract contract RequestPegInTestBase is PegInTestBase {
             DEFAULT_FIXED_FEE +
             (amount * DEFAULT_PERCENTAGE_FEE) /
             BASIS_POINTS;
+    }
+
+    function _assertNoLpClaim(
+        IPegInCommitFirst.PegInClaim memory claim,
+        address expectedClaimer
+    ) internal pure {
+        assertEq(claim.claimer, expectedClaimer, "claimer");
+        assertFalse(claim.success, "no payment");
+        assertEq(claim.frontedAmount, 0, "no fronted amount");
+        assertEq(claim.feeAtClaim, 0, "no fee snapshot");
+        assertEq(claim.gasFeeAtClaim, 0, "no gas fee snapshot");
+        assertEq(claim.requestBlock, 0, "no claim block");
     }
 }

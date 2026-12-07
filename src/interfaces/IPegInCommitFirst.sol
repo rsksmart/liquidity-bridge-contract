@@ -9,6 +9,23 @@ import {BtcTransactionReader} from "../libraries/BtcTransactionReader.sol";
 /// fronting RBTC (requestPegIn) and later settling against the bridge (resolvePegIn).
 /// PegInContract implements this surface next to the untouched quote flow.
 interface IPegInCommitFirst {
+    /// @notice Claim record written by requestPegIn for later settlement
+    /// @param claimer The account that fronted the RBTC; address(0) while nobody has claimed the
+    /// peg-in. After a peg-in nobody claimed is resolved, it is the resolver, with requestBlock 0
+    /// @param success Whether the RBTC payment to the user succeeded
+    /// @param frontedAmount The net amount delivered to the user; 0 when the payment failed
+    /// @param feeAtClaim The service fee snapshot at claim time
+    /// @param gasFeeAtClaim The gas fee snapshot at claim time
+    /// @param requestBlock The RSK block number of the claim; 0 when no LP claimed the peg-in
+    struct PegInClaim {
+        address claimer;
+        bool success;
+        uint256 frontedAmount;
+        uint256 feeAtClaim;
+        uint256 gasFeeAtClaim;
+        uint256 requestBlock;
+    }
+
     /// @notice Emitted when a peg-in is claimed; the payment to the user, made in the same
     /// transaction, may fail
     /// @param pegInId The id under which the claim was recorded
@@ -288,4 +305,9 @@ interface IPegInCommitFirst {
 
     /// @dev In satoshis, unlike the wei amounts in the Flyover configuration.
     function getBridgeMinDepositSats() external view returns (uint256 bridgeMinDepositSats);
+
+    /// @notice Returns the claim record kept for a peg-in
+    /// @param pegInId keccak256 of the RSK destination address packed with the BTC deposit txid
+    /// @return claim The claim record; every field is zero when the peg-in has no record
+    function getPegInClaim(bytes32 pegInId) external view returns (PegInClaim memory claim);
 }
