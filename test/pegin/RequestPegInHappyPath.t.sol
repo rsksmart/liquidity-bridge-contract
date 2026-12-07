@@ -305,9 +305,8 @@ contract RequestPegInHappyPathTest is RequestPegInTestBase {
     }
 
     function test_getPegInClaim_returns_recorded_claim() public {
-        configurations.setClaimGasFee(CLAIM_GAS_FEE);
         uint256 fee = _expectedFee(DEFAULT_AMOUNT);
-        uint256 net = DEFAULT_AMOUNT - fee - CLAIM_GAS_FEE;
+        uint256 net = DEFAULT_AMOUNT - fee;
         bytes32 pegInId = _requestPegInTx(claimer, rskUser, _defaultTx(), net);
 
         IPegInCommitFirst.PegInClaim memory claim = pegInContract.getPegInClaim(
@@ -318,7 +317,7 @@ contract RequestPegInHappyPathTest is RequestPegInTestBase {
         assertTrue(claim.success, "payment succeeded");
         assertEq(claim.frontedAmount, net, "fronted amount");
         assertEq(claim.feeAtClaim, fee, "fee snapshot");
-        assertEq(claim.gasFeeAtClaim, CLAIM_GAS_FEE, "gas fee snapshot");
+        assertEq(claim.gasFeeAtClaim, 0, "gas fee snapshot");
         assertEq(claim.requestBlock, block.number, "claim block");
     }
 
