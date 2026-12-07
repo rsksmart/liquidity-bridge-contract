@@ -187,7 +187,10 @@ contract ResolvePegInTest is ResolvePegInTestBase {
         bridgeMock.setPegin{value: bridgeRelease}(_derivationHash(rskUser));
         _resolve(resolver, rskUser, rawTx);
 
-        _assertNoLpClaim(_getClaim(_pegInId(rskUser, btcTxHash)), resolver);
+        _assertNoLpClaim(
+            pegInContract.getPegInClaim(_pegInId(rskUser, btcTxHash)),
+            resolver
+        );
     }
 
     function test_getPegInClaim_after_unclaimed_cap_refund_returns_resolver()
@@ -197,7 +200,10 @@ contract ResolvePegInTest is ResolvePegInTestBase {
         bridgeMock.setPeginError(-100);
         _resolve(resolver, rskUser, rawTx);
 
-        _assertNoLpClaim(_getClaim(_pegInId(rskUser, btcTxHash)), resolver);
+        _assertNoLpClaim(
+            pegInContract.getPegInClaim(_pegInId(rskUser, btcTxHash)),
+            resolver
+        );
     }
 
     function test_unclaimed_refused_payment_credits_user_balance() public {

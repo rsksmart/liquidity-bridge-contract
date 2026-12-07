@@ -193,41 +193,21 @@ abstract contract RequestPegInTestBase is PegInTestBase {
             uint256 requestBlock
         )
     {
-        return _readClaimFrom(pegInContract, pegInId);
-    }
-
-    function _readClaimFrom(
-        PegInContract target,
-        bytes32 pegInId
-    )
-        internal
-        view
-        returns (
-            address claimerAddr,
-            uint256 frontedAmount,
-            uint256 feeAtClaim,
-            uint256 requestBlock
-        )
-    {
-        uint256 base = _claimSlot(pegInId);
-        claimerAddr = address(
-            uint160(uint256(vm.load(address(target), bytes32(base))))
+        IPegInCommitFirst.PegInClaim memory claim = pegInContract.getPegInClaim(
+            pegInId
         );
-        frontedAmount = uint256(vm.load(address(target), bytes32(base + 1)));
-        feeAtClaim = uint256(vm.load(address(target), bytes32(base + 2)));
-        requestBlock = uint256(vm.load(address(target), bytes32(base + 4)));
+        return (
+            claim.claimer,
+            claim.frontedAmount,
+            claim.feeAtClaim,
+            claim.requestBlock
+        );
     }
 
     function _readGasFeeAtClaim(
         bytes32 pegInId
     ) internal view returns (uint256) {
-        return
-            uint256(
-                vm.load(
-                    address(pegInContract),
-                    bytes32(_claimSlot(pegInId) + 3)
-                )
-            );
+        return pegInContract.getPegInClaim(pegInId).gasFeeAtClaim;
     }
 
     /// @notice Deploys a recipient that refuses RBTC, registers it, and builds a deposit to it.
@@ -424,30 +404,8 @@ abstract contract RequestPegInTestBase is PegInTestBase {
             BASIS_POINTS;
     }
 
-    struct Claim {
-        address claimer;
-        bool success;
-        uint256 frontedAmount;
-        uint256 feeAtClaim;
-        uint256 gasFeeAtClaim;
-        uint256 requestBlock;
-    }
-
-    function _getClaim(
-        bytes32 pegInId
-    ) internal view returns (Claim memory claim) {
-        (
-            claim.claimer,
-            claim.success,
-            claim.frontedAmount,
-            claim.feeAtClaim,
-            claim.gasFeeAtClaim,
-            claim.requestBlock
-        ) = IPegInCommitFirst(address(pegInContract)).getPegInClaim(pegInId);
-    }
-
     function _assertNoLpClaim(
-        Claim memory claim,
+        IPegInCommitFirst.PegInClaim memory claim,
         address expectedClaimer
     ) internal pure {
         assertEq(claim.claimer, expectedClaimer, "claimer");
