@@ -131,10 +131,10 @@ contract PegOutEscrow is
 
     /// @inheritdoc IPegOutEscrow
     function requestPegOut(
-        bytes calldata destinationAddress,
+        bytes calldata destinationScript,
         address refundAddress
     ) external payable override nonReentrant whenNotSoftPaused returns (bytes32 requestHash) {
-        if (destinationAddress.length == 0) revert InvalidDestination();
+        if (destinationScript.length == 0) revert InvalidDestination();
         if (refundAddress == address(0)) revert Flyover.InvalidAddress(refundAddress);
 
         PegOutEscrowStorage storage $ = _getStorage();
@@ -154,14 +154,14 @@ contract PegOutEscrow is
             $,
             cfg,
             refundAddress,
-            destinationAddress,
+            destinationScript,
             amount,
             callFee,
             gasFee,
             nonce,
             confirmations
         );
-        emit PegOutRequested(requestHash, refundAddress, amount, destinationAddress);
+        emit PegOutRequested(requestHash, refundAddress, amount, destinationScript);
 
         if (changeRefund > 0) {
             emit EscrowPegOutChangePaid(requestHash, refundAddress, changeRefund);
@@ -337,7 +337,7 @@ contract PegOutEscrow is
         PegOutEscrowStorage storage $,
         IFlyoverConfigurations.PegOutConfiguration memory cfg,
         address refundAddress,
-        bytes calldata destinationAddress,
+        bytes calldata destinationScript,
         uint256 amount,
         uint256 callFee,
         uint256 gasFee,
@@ -348,7 +348,7 @@ contract PegOutEscrow is
             $,
             cfg,
             refundAddress,
-            destinationAddress,
+            destinationScript,
             amount,
             callFee,
             gasFee,
@@ -401,7 +401,7 @@ contract PegOutEscrow is
         PegOutEscrowStorage storage $,
         IFlyoverConfigurations.PegOutConfiguration memory cfg,
         address refundTo,
-        bytes calldata destinationAddress,
+        bytes calldata destinationScript,
         uint256 amount,
         uint256 callFee,
         uint256 gasFee,
@@ -428,7 +428,7 @@ contract PegOutEscrow is
             // TODO: snapshot from config if frozen PegOutConfiguration regains depositConfirmations
             depositConfirmations: 0,
             transferConfirmations: uint16(confirmations),
-            depositAddress: destinationAddress,
+            depositAddress: destinationScript,
             btcRefundAddress: "",
             lpBtcAddress: ""
         });
