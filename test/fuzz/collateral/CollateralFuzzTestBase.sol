@@ -162,7 +162,7 @@ abstract contract CollateralFuzzTestBase is Test {
         quote.penaltyFee = penaltyFee;
         quote.value = DEFAULT_QUOTE_VALUE;
         quote.lpRskAddress = liquidityProvider;
-        quote.depositAddress = testBtcAddress;
+        quote.depositScript = testBtcAddress;
         quote.btcRefundAddress = testBtcAddress;
         quote.lpBtcAddress = testBtcAddress;
     }

@@ -187,7 +187,7 @@ abstract contract CollateralTestBase is Test {
                 expireBlock: 0,
                 depositConfirmations: 0,
                 transferConfirmations: 0,
-                depositAddress: testAddress,
+                depositScript: testAddress,
                 btcRefundAddress: testAddress,
                 lpBtcAddress: testAddress
             });

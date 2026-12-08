@@ -570,7 +570,7 @@ abstract contract FlyoverTestBase is Test {
                 expireBlock: 0,
                 depositConfirmations: 0,
                 transferConfirmations: 0,
-                depositAddress: testAddress,
+                depositScript: testAddress,
                 btcRefundAddress: testAddress,
                 lpBtcAddress: testAddress
             });
@@ -639,7 +639,7 @@ abstract contract FlyoverTestBase is Test {
                 expireBlock: uint32(block.number + 10),
                 depositConfirmations: 10,
                 transferConfirmations: 2,
-                depositAddress: testBtcAddress,
+                depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
             });
@@ -697,7 +697,7 @@ abstract contract FlyoverTestBase is Test {
         // Extract P2PKH hash160 from 21-byte address (skip version byte)
         bytes memory hash160 = new bytes(20);
         for (uint256 i = 0; i < 20; i++) {
-            hash160[i] = quote.depositAddress[i + 1];
+            hash160[i] = quote.depositScript[i + 1];
         }
 
         // Create P2PKH output script

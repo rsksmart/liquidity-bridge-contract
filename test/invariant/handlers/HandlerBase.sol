@@ -80,7 +80,7 @@ abstract contract HandlerBase is Test {
         staged.penaltyFee = penaltyFee;
         staged.lpRskAddress = provider;
         staged.lbcAddress = lbcAddress;
-        staged.depositAddress = testAddr;
+        staged.depositScript = testAddr;
         staged.btcRefundAddress = testAddr;
         staged.lpBtcAddress = testAddr;
     }
@@ -113,7 +113,7 @@ abstract contract HandlerBase is Test {
         staged.transferConfirmations = 2;
         staged.expireBlock = uint32(block.number + 4000);
         staged.expireDate = uint32(block.timestamp + 20000);
-        staged.depositAddress = btcAddr;
+        staged.depositScript = btcAddr;
         staged.btcRefundAddress = btcAddr;
         staged.lpBtcAddress = btcAddr;
     }

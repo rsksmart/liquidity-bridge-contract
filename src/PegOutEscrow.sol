@@ -428,7 +428,7 @@ contract PegOutEscrow is
             // TODO: snapshot from config if frozen PegOutConfiguration regains depositConfirmations
             depositConfirmations: 0,
             transferConfirmations: uint16(confirmations),
-            depositAddress: destinationScript,
+            depositScript: destinationScript,
             btcRefundAddress: "",
             lpBtcAddress: ""
         });

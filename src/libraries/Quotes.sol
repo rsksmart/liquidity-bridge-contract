@@ -42,7 +42,7 @@ library Quotes {
         uint32  expireBlock;
         uint16  depositConfirmations;
         uint16  transferConfirmations;
-        bytes depositAddress;
+        bytes depositScript;
         bytes btcRefundAddress;
         bytes lpBtcAddress;
     }
@@ -177,7 +177,7 @@ library Quotes {
                 quote.callFee,
                 quote.penaltyFee,
                 quote.nonce,
-                quote.depositAddress
+                quote.depositScript
             );
     }
 

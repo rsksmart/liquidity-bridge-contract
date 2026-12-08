@@ -175,7 +175,7 @@ contract CandidateAdapter is IDifferentialAdapter {
                 expireBlock: quote.expireBlock,
                 depositConfirmations: quote.depositConfirmations,
                 transferConfirmations: quote.transferConfirmations,
-                depositAddress: quote.deposityAddress,
+                depositScript: quote.deposityAddress,
                 btcRefundAddress: quote.btcRefundAddress,
                 lpBtcAddress: quote.lpBtcAddress
             });

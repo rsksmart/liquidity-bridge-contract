@@ -276,7 +276,7 @@ abstract contract PegOutTestBase is Test {
         inputs[1] = "ts-node";
         inputs[2] = HELPER_SCRIPT_GENERATE_BTC_TX;
         inputs[3] = vm.toString(quoteHash);
-        inputs[4] = vm.toString(quote.depositAddress);
+        inputs[4] = vm.toString(quote.depositScript);
         inputs[5] = vm.toString(quote.value);
         inputs[6] = scriptType;
 

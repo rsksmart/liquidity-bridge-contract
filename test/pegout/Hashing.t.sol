@@ -140,7 +140,7 @@ contract HashingTest is PegOutTestBase {
             transferConfirmations: 2,
             expireBlock: 7822676,
             expireDate: 1753476251,
-            depositAddress: new bytes(21),
+            depositScript: new bytes(21),
             btcRefundAddress: new bytes(21),
             lpBtcAddress: new bytes(21)
         });
@@ -325,14 +325,14 @@ contract HashingTest is PegOutTestBase {
             "expireDate should affect hash"
         );
 
-        // Test depositAddress
+        // Test depositScript
         modifiedQuote = baseQuote;
-        modifiedQuote.depositAddress = new bytes(21);
-        modifiedQuote.depositAddress[0] = 0x6f;
-        modifiedQuote.depositAddress[1] = 0xff; // Different from baseQuote
+        modifiedQuote.depositScript = new bytes(21);
+        modifiedQuote.depositScript[0] = 0x6f;
+        modifiedQuote.depositScript[1] = 0xff; // Different from baseQuote
         assertTrue(
             pegOutContract.hashPegOutQuote(modifiedQuote) != baseHash,
-            "depositAddress should affect hash"
+            "depositScript should affect hash"
         );
 
         // Test btcRefundAddress
@@ -383,7 +383,7 @@ contract HashingTest is PegOutTestBase {
                 transferConfirmations: 2,
                 expireBlock: uint32(block.number + 1000),
                 expireDate: uint32(block.timestamp + 20_000),
-                depositAddress: testBtcAddress,
+                depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
             });
@@ -414,7 +414,7 @@ contract HashingTest is PegOutTestBase {
                 transferConfirmations: 2,
                 expireBlock: uint32(block.number + 2000),
                 expireDate: uint32(block.timestamp + 30_000),
-                depositAddress: testBtcAddress,
+                depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
             });
@@ -445,7 +445,7 @@ contract HashingTest is PegOutTestBase {
                 transferConfirmations: 3,
                 expireBlock: uint32(block.number + 3000),
                 expireDate: uint32(block.timestamp + 40_000),
-                depositAddress: testBtcAddress,
+                depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
             });

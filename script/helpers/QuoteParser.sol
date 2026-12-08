@@ -61,7 +61,7 @@ abstract contract QuoteParser is BtcAddressParser {
         quote.nonce = _parseNonce(vm, json);
 
         string memory depositAddr = vm.parseJsonString(json, ".depositAddr");
-        quote.depositAddress = parseBtcAddress(depositAddr);
+        quote.depositScript = parseBtcAddress(depositAddr);
 
         quote.value = vm.parseJsonUint(json, ".value");
         quote.agreementTimestamp = uint32(
