@@ -129,33 +129,6 @@ abstract contract PegOutFuzzTestBase is PegOutTestBase {
         return abi.encodePacked(r, s, v);
     }
 
-    // ============ BTC Address Helpers ============
-
-    /// @notice Extracts the 20-byte hash160 from a BTC address (skips version byte)
-    /// @param btcAddress The BTC address bytes (with version prefix)
-    /// @return hash160 The 20-byte hash160 extracted from the address
-    function extractHash160(
-        bytes memory btcAddress
-    ) internal pure returns (bytes memory) {
-        bytes memory hash160 = new bytes(20);
-        for (uint i = 0; i < 20; i++) {
-            hash160[i] = btcAddress[i + 1];
-        }
-        return hash160;
-    }
-
-    /// @notice Returns the BTC address type string from an index
-    /// @param index The address type index (0-3)
-    /// @return addressType The address type string
-    function getAddressTypeFromIndex(
-        uint8 index
-    ) internal pure returns (string memory) {
-        if (index == 0) return "p2pkh";
-        if (index == 1) return "p2sh";
-        if (index == 2) return "p2wpkh";
-        return "p2tr";
-    }
-
     // ============ Combined Operations ============
 
     /// @notice Creates a quote, deposits it, and returns the quote
