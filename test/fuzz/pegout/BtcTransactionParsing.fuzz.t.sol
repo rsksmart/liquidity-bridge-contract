@@ -194,6 +194,54 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         );
     }
 
+    /// @notice Fuzz test: Transaction paying a same-type script with a different hash
+    /// @dev Same-length scripts that differ anywhere must fail, so only a full byte comparison passes
+    function testFuzz_RefundPegOut_RejectsWrongDestination(
+        bytes20 correctHash,
+        bytes20 wrongHash
+    ) public {
+        vm.assume(correctHash != wrongHash);
+
+        Quotes.PegOutQuote memory quote = createFuzzTestQuote(1 ether);
+        quote.depositScript = abi.encodePacked(
+            hex"76a914",
+            correctHash,
+            hex"88ac"
+        );
+        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
+        pegOutContract.depositPegOut{value: getTotalQuoteValue(quote)}(
+            quote,
+            signFuzzQuote(pegOutLp, quote)
+        );
+
+        bytes memory wrongOutputScript = abi.encodePacked(
+            hex"76a914",
+            wrongHash,
+            hex"88ac"
+        );
+        Quotes.PegOutQuote memory payment = createFuzzTestQuote(1 ether);
+        payment.depositScript = wrongOutputScript;
+        bytes memory btcTx = generateMockBtcTx(payment, quoteHash);
+
+        setupFuzzBridgeMock(quote);
+
+        vm.prank(pegOutLp);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IPegOut.InvalidDestination.selector,
+                quote.depositScript,
+                wrongOutputScript
+            )
+        );
+        pegOutContract.refundPegOut(
+            quoteHash,
+            btcTx,
+            BLOCK_HEADER_HASH,
+            PARTIAL_MERKLE_TREE,
+            merkleHashes
+        );
+    }
+
     // ============ BTC Transaction Generator Helpers ============
     // These are specific to this test file for generating custom BTC transactions
 
