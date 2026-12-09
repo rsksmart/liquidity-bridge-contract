@@ -252,7 +252,6 @@ abstract contract FlyoverTestBase is Test {
                 payable(address(bridgeMock)),
                 cfg.dustThreshold,
                 address(collateralManagement),
-                cfg.mainnet,
                 cfg.btcBlockTime,
                 pauseRegistry
             )
@@ -362,7 +361,6 @@ abstract contract FlyoverTestBase is Test {
                     payable(address(bridgeMock)),
                     cfg.dustThreshold,
                     cmProxy,
-                    cfg.mainnet,
                     cfg.btcBlockTime,
                     IPauseRegistry(prProxy)
                 )

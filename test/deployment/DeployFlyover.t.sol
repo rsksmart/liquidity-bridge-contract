@@ -188,7 +188,6 @@ contract DeployFlyoverTest is Test {
                 payable(address(bridgeMock)),
                 cfg.dustThreshold,
                 address(collateralManagement),
-                cfg.mainnet,
                 cfg.btcBlockTime,
                 PauseRegistry(pauseRegistryProxy)
             )

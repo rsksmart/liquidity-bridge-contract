@@ -79,7 +79,6 @@ contract DeployPegOutTest is Test {
                 payable(address(bridgeMock)),
                 cfg.dustThreshold,
                 collateralManagementProxy,
-                cfg.mainnet,
                 cfg.btcBlockTime,
                 PauseRegistry(pauseRegistryProxy)
             )
@@ -196,7 +195,6 @@ contract DeployPegOutTest is Test {
                     payable(address(bridgeMock)),
                     cfg.dustThreshold,
                     collateralManagementProxy,
-                    cfg.mainnet,
                     cfg.btcBlockTime,
                     PauseRegistry(pauseRegistryProxy)
                 )

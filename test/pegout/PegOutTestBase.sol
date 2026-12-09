@@ -86,7 +86,6 @@ abstract contract PegOutTestBase is Test {
                 payable(address(bridgeMock)),
                 TEST_DUST_THRESHOLD,
                 address(collateralManagement),
-                false, // mainnet
                 TEST_BTC_BLOCK_TIME,
                 pauseRegistry
             )

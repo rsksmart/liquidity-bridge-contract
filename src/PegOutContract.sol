@@ -68,6 +68,8 @@ contract PegOutContract is
     uint256 public dustThreshold;
     /// @notice Average Bitcoin block time in seconds, used to calculate the expected confirmation time
     uint256 public btcBlockTime;
+    /// @dev Not read. Destinations are output scripts, which carry no network. The variable keeps
+    /// the storage order of the deployed v2 contract, so an in-place upgrade stays possible.
     bool private _mainnet;
     IPegOutEscrow private _pegOutEscrow;
 
@@ -146,7 +148,6 @@ contract PegOutContract is
     /// @param bridge the address of the Rootstock bridge
     /// @param dustThreshold_ the dust threshold for the peg out
     /// @param collateralManagement the address of the Collateral Management contract
-    /// @param mainnet whether the contract is on the mainnet or not
     /// @param btcBlockTime_ the average Bitcoin block time in seconds
     /// @param pauseRegistry the central PauseRegistry for pause state
     // solhint-disable-next-line comprehensive-interface
@@ -155,7 +156,6 @@ contract PegOutContract is
         address payable bridge,
         uint256 dustThreshold_,
         address collateralManagement,
-        bool mainnet,
         uint256 btcBlockTime_,
         IPauseRegistry pauseRegistry
     ) external initializer {
@@ -166,7 +166,6 @@ contract PegOutContract is
         __EmergencyPause_init(pauseRegistry);
         _bridge = IBridge(bridge);
         _collateralManagement = ICollateralManagement(collateralManagement);
-        _mainnet = mainnet;
         dustThreshold = dustThreshold_;
         btcBlockTime = btcBlockTime_;
     }

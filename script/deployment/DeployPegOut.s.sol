@@ -69,7 +69,6 @@ contract DeployPegOut is Script {
                     payable(cfg.bridge),
                     cfg.dustThreshold,
                     collateralManagementProxy,
-                    cfg.mainnet,
                     cfg.btcBlockTime,
                     PauseRegistry(pauseRegistryProxy)
                 )

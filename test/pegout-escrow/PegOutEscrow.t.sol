@@ -122,7 +122,6 @@ contract PegOutEscrowTest is Test {
                                 payable(address(bridge)),
                                 DUST,
                                 address(collateral),
-                                false,
                                 BTC_BLOCK_TIME,
                                 pauseRegistry
                             )
@@ -1934,7 +1933,6 @@ contract PegOutEscrowIndividualSlashTest is Test {
                                 payable(address(bridge)),
                                 DUST,
                                 address(collateral),
-                                false,
                                 BTC_BLOCK_TIME,
                                 pauseRegistry
                             )
