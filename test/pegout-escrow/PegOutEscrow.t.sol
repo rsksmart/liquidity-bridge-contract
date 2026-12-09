@@ -250,6 +250,47 @@ contract PegOutEscrowTest is Test {
         escrow.requestPegOut{value: DEFAULT_VALUE}("", user);
     }
 
+    function test_RequestPegOut_StoresEachSupportedScriptType() public {
+        bytes20 h20 = hex"fdcf5430f5da7d951ff0b477ea4104f0ccafed81";
+        bytes32 h32 = keccak256("program");
+        bytes[5] memory scripts = [
+            abi.encodePacked(hex"76a914", h20, hex"88ac"), // P2PKH
+            abi.encodePacked(hex"a914", h20, hex"87"), // P2SH
+            abi.encodePacked(hex"0014", h20), // P2WPKH
+            abi.encodePacked(hex"0020", h32), // P2WSH
+            abi.encodePacked(hex"5120", h32) // P2TR
+        ];
+
+        for (uint256 i = 0; i < scripts.length; i++) {
+            vm.prank(user);
+            bytes32 requestHash = escrow.requestPegOut{value: DEFAULT_VALUE}(
+                scripts[i],
+                user
+            );
+            assertEq(
+                escrow.getPegOutQuote(requestHash).depositScript,
+                scripts[i]
+            );
+        }
+    }
+
+    /// @dev An unknown length is covered by the empty-destination test. These cases have a
+    /// supported length but fail the opcode check.
+    function test_RequestPegOut_RevertsForUnsupportedScript() public {
+        bytes20 h20 = hex"fdcf5430f5da7d951ff0b477ea4104f0ccafed81";
+        bytes32 h32 = keccak256("program");
+        bytes[2] memory scripts = [
+            abi.encodePacked(hex"76a914", h20, hex"88ad"), // P2PKH length, wrong last opcode
+            abi.encodePacked(hex"5220", h32) // witness version 2
+        ];
+
+        for (uint256 i = 0; i < scripts.length; i++) {
+            vm.prank(user);
+            vm.expectRevert(IPegOutEscrow.InvalidDestination.selector);
+            escrow.requestPegOut{value: DEFAULT_VALUE}(scripts[i], user);
+        }
+    }
+
     function test_B7_Unserviceable_AmountBelowMin_StaysNone() public {
         // Tiny payment → principal below MIN_AMOUNT after fee split (includes gasFee).
         uint256 tiny = FIXED_FEE + MAX_MINER_FEE + 0.001 ether;
