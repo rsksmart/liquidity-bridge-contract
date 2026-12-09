@@ -471,10 +471,10 @@ contract DepositTest is PegOutTestBase {
         uint256 value,
         address lp
     ) internal view returns (Quotes.PegOutQuote memory) {
-        // Create a valid Bitcoin testnet P2PKH address (version byte 0x6f + 20 bytes hash160)
         bytes memory testBtcAddress = abi.encodePacked(
-            hex"6f", // Testnet version byte
-            hex"89abcdefabbaabbaabbaabbaabbaabbaabbaabba" // 20 bytes hash160
+            hex"76a914", // OP_DUP OP_HASH160 PUSH20
+            hex"89abcdefabbaabbaabbaabbaabbaabbaabbaabba", // 20 bytes hash160
+            hex"88ac" // OP_EQUALVERIFY OP_CHECKSIG
         );
         uint32 currentTime = uint32(block.timestamp);
 

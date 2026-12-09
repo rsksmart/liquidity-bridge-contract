@@ -532,11 +532,8 @@ contract PegOutContract is
     function _validateBtcTxDestination(
         BtcUtils.TxRawOutput[] memory outputs,
         Quotes.PegOutQuote memory quote
-    ) private view {
-        bytes memory btcTxDestination = BtcUtils.outputScriptToAddress(
-            outputs[_PAY_TO_ADDRESS_OUTPUT].pkScript,
-            _mainnet
-        );
+    ) private pure {
+        bytes memory btcTxDestination = outputs[_PAY_TO_ADDRESS_OUTPUT].pkScript;
         if (keccak256(quote.depositScript) != keccak256(btcTxDestination)) {
             revert InvalidDestination(quote.depositScript, btcTxDestination);
         }

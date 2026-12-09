@@ -5,8 +5,9 @@
  * For SegWit addresses, returns witness version + 5-bit words (bech32 format)
  * This is called via FFI from Foundry tests
  *
- * Usage: ts-node get-btc-address-bytes.ts <addressType>
- * Output: Hex string (address bytes in contract format, without 0x prefix)
+ * Usage: ts-node get-btc-address-bytes.ts <addressType> [script]
+ * Output: Hex string (address bytes in contract format, without 0x prefix).
+ *   With `script`, the output script (scriptPubKey) of the same address instead.
  *
  * @param addressType - One of: p2pkh, p2sh, p2wpkh, p2wsh, p2tr
  */
@@ -66,12 +67,45 @@ function getAddressBytes(addressType: BtcAddressType): string {
   }
 }
 
+function getOutputScript(addressType: BtcAddressType): string {
+  const address = TEST_ADDRESSES[addressType];
+
+  switch (addressType) {
+    case "p2pkh": {
+      const hash = Buffer.from(bs58check.decode(address)).subarray(1);
+      return `76a914${hash.toString("hex")}88ac`;
+    }
+    case "p2sh": {
+      const hash = Buffer.from(bs58check.decode(address)).subarray(1);
+      return `a914${hash.toString("hex")}87`;
+    }
+    case "p2wpkh":
+    case "p2wsh": {
+      const program = Buffer.from(
+        bech32.fromWords(bech32.decode(address).words.slice(1))
+      );
+      const push = program.length.toString(16).padStart(2, "0");
+      return `00${push}${program.toString("hex")}`;
+    }
+    case "p2tr": {
+      const program = Buffer.from(
+        bech32m.fromWords(bech32m.decode(address).words.slice(1))
+      );
+      return `5120${program.toString("hex")}`;
+    }
+    default:
+      throw new Error(`Invalid addressType: ${String(addressType)}`);
+  }
+}
+
 // Main execution
 if (require.main === module) {
   const args = process.argv.slice(2);
 
-  if (args.length !== 1) {
-    console.error("Usage: ts-node get-btc-address-bytes.ts <addressType>");
+  if (args.length < 1 || args.length > 2 || (args[1] && args[1] !== "script")) {
+    console.error(
+      "Usage: ts-node get-btc-address-bytes.ts <addressType> [script]"
+    );
     console.error("addressType: p2pkh | p2sh | p2wpkh | p2wsh | p2tr");
     process.exit(1);
   }
@@ -92,8 +126,11 @@ if (require.main === module) {
       );
     }
 
-    const addressBytes = getAddressBytes(addressType);
-    console.log(addressBytes);
+    console.log(
+      args[1] === "script"
+        ? getOutputScript(addressType)
+        : getAddressBytes(addressType)
+    );
   } catch (error: unknown) {
     const errorMessage =
       error instanceof Error ? error.message : "Unknown error";
@@ -102,4 +139,4 @@ if (require.main === module) {
   }
 }
 
-export { getAddressBytes };
+export { getAddressBytes, getOutputScript };

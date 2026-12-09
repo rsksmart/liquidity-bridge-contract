@@ -485,7 +485,7 @@ contract PegOutEscrowTest is Test {
     /// @notice Claim-fed quote mirrored into PegOutContract passes today's validatePegout.
     /// TODO: rename off the S13.1 story id once review no longer needs the ticket tag.
     function test_S13_1_ClaimFedRecord_PassesValidatePegout() public {
-        bytes memory dest = _btcAddressP2pkh();
+        bytes memory dest = _btcScriptP2pkh();
         vm.prank(user);
         bytes32 requestHash = escrow.requestPegOut{value: DEFAULT_VALUE}(
             dest,
@@ -1165,7 +1165,7 @@ contract PegOutEscrowTest is Test {
 
     /// @dev B8: live maxMinerFee change after request does not move snapshotted gasFee.
     function test_B8_ConfigChangeAfterRequest_GasFeeUnchanged() public {
-        bytes memory dest = _btcAddressP2pkh();
+        bytes memory dest = _btcScriptP2pkh();
         vm.prank(user);
         bytes32 requestHash = escrow.requestPegOut{value: DEFAULT_VALUE}(
             dest,
@@ -1595,7 +1595,7 @@ contract PegOutEscrowTest is Test {
             Quotes.PegOutQuote memory quote
         )
     {
-        bytes memory dest = _btcAddressP2pkh();
+        bytes memory dest = _btcScriptP2pkh();
         vm.prank(user);
         bytes32 incompleteHash = escrow.requestPegOut{value: DEFAULT_VALUE}(
             dest,
@@ -1640,13 +1640,13 @@ contract PegOutEscrowTest is Test {
         return abi.encodePacked(r, s, v);
     }
 
-    /// @dev P2PKH address bytes matching generate-btc-tx.ts / LpRefund helpers.
-    function _btcAddressP2pkh() internal returns (bytes memory) {
-        string[] memory inputs = new string[](4);
+    function _btcScriptP2pkh() internal returns (bytes memory) {
+        string[] memory inputs = new string[](5);
         inputs[0] = "npx";
         inputs[1] = "ts-node";
         inputs[2] = HELPER_SCRIPT_GET_BTC_ADDRESS_BYTES;
         inputs[3] = "p2pkh";
+        inputs[4] = "script";
         return vm.ffi(inputs);
     }
 
@@ -1669,7 +1669,7 @@ contract PegOutEscrowTest is Test {
         inputs[3] = vm.toString(quoteHash);
         inputs[4] = vm.toString(quote.depositScript);
         inputs[5] = vm.toString(amountWei);
-        inputs[6] = "p2pkh";
+        inputs[6] = "raw";
         return vm.ffi(inputs);
     }
 
@@ -2377,7 +2377,7 @@ contract PegOutEscrowIndividualSlashTest is Test {
             uint256 claimTs
         )
     {
-        bytes memory dest = _btcAddressP2pkh();
+        bytes memory dest = _btcScriptP2pkh();
         vm.prank(user);
         bytes32 incompleteHash = escrow.requestPegOut{value: DEFAULT_VALUE}(
             dest,
@@ -2410,12 +2410,13 @@ contract PegOutEscrowIndividualSlashTest is Test {
         return abi.encodePacked(r, s, v);
     }
 
-    function _btcAddressP2pkh() internal returns (bytes memory) {
-        string[] memory inputs = new string[](4);
+    function _btcScriptP2pkh() internal returns (bytes memory) {
+        string[] memory inputs = new string[](5);
         inputs[0] = "npx";
         inputs[1] = "ts-node";
         inputs[2] = HELPER_SCRIPT_GET_BTC_ADDRESS_BYTES;
         inputs[3] = "p2pkh";
+        inputs[4] = "script";
         return vm.ffi(inputs);
     }
 
@@ -2430,7 +2431,7 @@ contract PegOutEscrowIndividualSlashTest is Test {
         inputs[3] = vm.toString(quoteHash);
         inputs[4] = vm.toString(quote.depositScript);
         inputs[5] = vm.toString(quote.value);
-        inputs[6] = "p2pkh";
+        inputs[6] = "raw";
         return vm.ffi(inputs);
     }
 

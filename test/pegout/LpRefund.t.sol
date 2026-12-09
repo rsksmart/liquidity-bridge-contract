@@ -399,34 +399,14 @@ contract LpRefundTest is PegOutTestBase {
         );
     }
 
-    function test_RefundPegOut_RevertsIfBtcTxNotDirectedToUserAddress() public {
-        Quotes.PegOutQuote memory quote = createAndDepositQuote();
-        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
+    /// @notice A legacy P2PKH and a P2WPKH script with the same hash are different destinations.
+    ///         Before scripts were stored, mainnet decoding made both look equal.
+    function test_RefundPegOut_RevertsIfPaidToOtherTypeWithSameHash() public {
+        bytes20 hash160 = hex"fdcf5430f5da7d951ff0b477ea4104f0ccafed81";
+        bytes memory p2pkh = abi.encodePacked(hex"76a914", hash160, hex"88ac");
+        bytes memory p2wpkh = abi.encodePacked(hex"0014", hash160);
 
-        // Generate BTC tx with WRONG address
-        Quotes.PegOutQuote memory wrongAddressQuote = quote;
-        wrongAddressQuote.depositScript = new bytes(21); // Different address!
-        wrongAddressQuote.depositScript[0] = 0x00; // Set version byte
-        bytes memory btcTx = generateBtcTx(wrongAddressQuote, quoteHash);
-
-        // Setup headers
-        bytes memory header = createBtcBlockHeader(
-            uint32(block.timestamp + 100)
-        );
-        bridgeMock.setHeaderByHash(BLOCK_HEADER_HASH, header);
-        bridgeMock.setConfirmations(
-            int256(uint256(quote.transferConfirmations))
-        );
-
-        vm.prank(pegOutLp);
-        vm.expectRevert(); // InvalidDestination
-        pegOutContract.refundPegOut(
-            quoteHash,
-            btcTx,
-            BLOCK_HEADER_HASH,
-            PARTIAL_MERKLE_TREE,
-            merkleHashes
-        );
+        _refundExpectingInvalidDestination(p2wpkh, p2pkh);
     }
 
     function test_RefundPegOut_PenalizesLPForSendingBtcAfterExpectedFirstConfirmation()
@@ -645,189 +625,39 @@ contract LpRefundTest is PegOutTestBase {
 
     // ============ BTC Address Type Tests ============
 
-    /// @notice Test refund with P2PKH (Pay-to-PubKey-Hash) address - Legacy Bitcoin addresses
-    function test_RefundPegOut_WorksWithP2PKH() public {
-        Quotes.PegOutQuote memory quote = createTestPegOutQuoteWithAddressType(
-            1 ether,
-            pegOutLp,
-            "p2pkh"
-        );
-        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
-        bytes memory signature = signQuote(pegOutLp, quote);
-
-        pegOutContract.depositPegOut{value: getTotalValue(quote)}(
-            quote,
-            signature
-        );
-
-        // Setup block header
-        bytes memory header = createBtcBlockHeader(
-            uint32(block.timestamp + 100)
-        );
-        bridgeMock.setHeaderByHash(BLOCK_HEADER_HASH, header);
-        bridgeMock.setConfirmations(
-            int256(uint256(quote.transferConfirmations))
-        );
-
-        // Generate P2PKH transaction
-        bytes memory btcTx = generateBtcTx(quote, quoteHash);
-
-        vm.prank(pegOutLp);
-        pegOutContract.refundPegOut(
-            quoteHash,
-            btcTx,
+    function test_RefundPegOut_WorksWithEachScriptType() public {
+        string[5] memory types = ["p2pkh", "p2sh", "p2wpkh", "p2wsh", "p2tr"];
+        bridgeMock.setHeaderByHash(
             BLOCK_HEADER_HASH,
-            PARTIAL_MERKLE_TREE,
-            merkleHashes
-        );
-    }
-
-    /// @notice Test refund with P2SH (Pay-to-Script-Hash) address
-    function test_RefundPegOut_WorksWithP2SH() public {
-        Quotes.PegOutQuote memory quote = createTestPegOutQuoteWithAddressType(
-            1 ether,
-            pegOutLp,
-            "p2sh"
-        );
-        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
-        bytes memory signature = signQuote(pegOutLp, quote);
-
-        pegOutContract.depositPegOut{value: getTotalValue(quote)}(
-            quote,
-            signature
+            createBtcBlockHeader(uint32(block.timestamp + 100))
         );
 
-        // Setup block header
-        bytes memory header = createBtcBlockHeader(
-            uint32(block.timestamp + 100)
-        );
-        bridgeMock.setHeaderByHash(BLOCK_HEADER_HASH, header);
-        bridgeMock.setConfirmations(
-            int256(uint256(quote.transferConfirmations))
-        );
+        for (uint256 i = 0; i < types.length; i++) {
+            Quotes.PegOutQuote
+                memory quote = createTestPegOutQuoteWithAddressType(
+                    1 ether,
+                    pegOutLp,
+                    types[i]
+                );
+            bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
+            pegOutContract.depositPegOut{value: getTotalValue(quote)}(
+                quote,
+                signQuote(pegOutLp, quote)
+            );
+            bridgeMock.setConfirmations(
+                int256(uint256(quote.transferConfirmations))
+            );
 
-        // Generate P2SH transaction
-        bytes memory btcTx = generateBtcTxWithType(quote, quoteHash, "p2sh");
-
-        vm.prank(pegOutLp);
-        pegOutContract.refundPegOut(
-            quoteHash,
-            btcTx,
-            BLOCK_HEADER_HASH,
-            PARTIAL_MERKLE_TREE,
-            merkleHashes
-        );
-    }
-
-    /// @notice Test refund with P2WPKH (SegWit v0 Pay-to-Witness-PubKey-Hash) address
-    function test_RefundPegOut_WorksWithP2WPKH() public {
-        Quotes.PegOutQuote memory quote = createTestPegOutQuoteWithAddressType(
-            1 ether,
-            pegOutLp,
-            "p2wpkh"
-        );
-        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
-        bytes memory signature = signQuote(pegOutLp, quote);
-
-        pegOutContract.depositPegOut{value: getTotalValue(quote)}(
-            quote,
-            signature
-        );
-
-        // Setup block header
-        bytes memory header = createBtcBlockHeader(
-            uint32(block.timestamp + 100)
-        );
-        bridgeMock.setHeaderByHash(BLOCK_HEADER_HASH, header);
-        bridgeMock.setConfirmations(
-            int256(uint256(quote.transferConfirmations))
-        );
-
-        // Generate P2WPKH transaction
-        bytes memory btcTx = generateBtcTxWithType(quote, quoteHash, "p2wpkh");
-
-        vm.prank(pegOutLp);
-        pegOutContract.refundPegOut(
-            quoteHash,
-            btcTx,
-            BLOCK_HEADER_HASH,
-            PARTIAL_MERKLE_TREE,
-            merkleHashes
-        );
-    }
-
-    /// @notice Test refund with P2WSH (SegWit v0 Pay-to-Witness-Script-Hash) address
-    function test_RefundPegOut_WorksWithP2WSH() public {
-        Quotes.PegOutQuote memory quote = createTestPegOutQuoteWithAddressType(
-            1 ether,
-            pegOutLp,
-            "p2wsh"
-        );
-        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
-        bytes memory signature = signQuote(pegOutLp, quote);
-
-        pegOutContract.depositPegOut{value: getTotalValue(quote)}(
-            quote,
-            signature
-        );
-
-        // Setup block header
-        bytes memory header = createBtcBlockHeader(
-            uint32(block.timestamp + 100)
-        );
-        bridgeMock.setHeaderByHash(BLOCK_HEADER_HASH, header);
-        bridgeMock.setConfirmations(
-            int256(uint256(quote.transferConfirmations))
-        );
-
-        // Generate P2WSH transaction
-        bytes memory btcTx = generateBtcTxWithType(quote, quoteHash, "p2wsh");
-
-        vm.prank(pegOutLp);
-        pegOutContract.refundPegOut(
-            quoteHash,
-            btcTx,
-            BLOCK_HEADER_HASH,
-            PARTIAL_MERKLE_TREE,
-            merkleHashes
-        );
-    }
-
-    /// @notice Test refund with P2TR (Taproot / SegWit v1) address
-    function test_RefundPegOut_WorksWithP2TR() public {
-        Quotes.PegOutQuote memory quote = createTestPegOutQuoteWithAddressType(
-            1 ether,
-            pegOutLp,
-            "p2tr"
-        );
-        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
-        bytes memory signature = signQuote(pegOutLp, quote);
-
-        pegOutContract.depositPegOut{value: getTotalValue(quote)}(
-            quote,
-            signature
-        );
-
-        // Setup block header
-        bytes memory header = createBtcBlockHeader(
-            uint32(block.timestamp + 100)
-        );
-        bridgeMock.setHeaderByHash(BLOCK_HEADER_HASH, header);
-        bridgeMock.setConfirmations(
-            int256(uint256(quote.transferConfirmations))
-        );
-
-        // Generate P2TR transaction
-        bytes memory btcTx = generateBtcTxWithType(quote, quoteHash, "p2tr");
-
-        vm.prank(pegOutLp);
-        pegOutContract.refundPegOut(
-            quoteHash,
-            btcTx,
-            BLOCK_HEADER_HASH,
-            PARTIAL_MERKLE_TREE,
-            merkleHashes
-        );
+            vm.prank(pegOutLp);
+            pegOutContract.refundPegOut(
+                quoteHash,
+                generateBtcTx(quote, quoteHash),
+                BLOCK_HEADER_HASH,
+                PARTIAL_MERKLE_TREE,
+                merkleHashes
+            );
+            assertTrue(pegOutContract.isQuoteCompleted(quoteHash), types[i]);
+        }
     }
 
     // ============ validatePegout function tests ============
@@ -1138,7 +968,7 @@ contract LpRefundTest is PegOutTestBase {
     string constant HELPER_SCRIPT_GET_BTC_ADDRESS_BYTES =
         "script/helpers/get-btc-address-bytes.ts";
 
-    /// @notice Generates a BTC transaction for PegOut refund using FFI
+    /// @notice Generates a BTC transaction whose output 0 pays `quote.depositScript`, using FFI
     /// @param quote The PegOut quote
     /// @param quoteHash The hash of the quote
     /// @return btcTx The raw BTC transaction bytes
@@ -1146,20 +976,6 @@ contract LpRefundTest is PegOutTestBase {
         Quotes.PegOutQuote memory quote,
         bytes32 quoteHash
     ) internal returns (bytes memory) {
-        return generateBtcTxWithType(quote, quoteHash, "p2pkh");
-    }
-
-    /// @notice Generates a BTC transaction for a specific script type
-    /// @param quote The PegOut quote
-    /// @param quoteHash The hash of the quote
-    /// @param scriptType The script type (p2pkh, p2sh, p2wpkh, p2wsh, p2tr)
-    /// @return btcTx The raw BTC transaction bytes
-    function generateBtcTxWithType(
-        Quotes.PegOutQuote memory quote,
-        bytes32 quoteHash,
-        string memory scriptType
-    ) internal returns (bytes memory) {
-        // Call FFI helper script to generate BTC transaction
         string[] memory inputs = new string[](7);
         inputs[0] = "npx";
         inputs[1] = "ts-node";
@@ -1167,10 +983,57 @@ contract LpRefundTest is PegOutTestBase {
         inputs[3] = vm.toString(quoteHash);
         inputs[4] = vm.toString(quote.depositScript);
         inputs[5] = vm.toString(quote.value);
-        inputs[6] = scriptType;
+        inputs[6] = "raw";
 
         bytes memory result = vm.ffi(inputs);
         return result;
+    }
+
+    function _refundExpectingInvalidDestination(
+        bytes memory requestedScript,
+        bytes memory paidScript
+    ) internal {
+        Quotes.PegOutQuote memory quote = createTestPegOutQuote(
+            1 ether,
+            pegOutLp
+        );
+        quote.depositScript = requestedScript;
+        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
+        pegOutContract.depositPegOut{value: getTotalValue(quote)}(
+            quote,
+            signQuote(pegOutLp, quote)
+        );
+
+        bridgeMock.setHeaderByHash(
+            BLOCK_HEADER_HASH,
+            createBtcBlockHeader(uint32(block.timestamp + 100))
+        );
+        bridgeMock.setConfirmations(
+            int256(uint256(quote.transferConfirmations))
+        );
+
+        Quotes.PegOutQuote memory payment = createTestPegOutQuote(
+            quote.value,
+            pegOutLp
+        );
+        payment.depositScript = paidScript;
+        bytes memory btcTx = generateBtcTx(payment, quoteHash);
+
+        vm.prank(pegOutLp);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IPegOut.InvalidDestination.selector,
+                requestedScript,
+                paidScript
+            )
+        );
+        pegOutContract.refundPegOut(
+            quoteHash,
+            btcTx,
+            BLOCK_HEADER_HASH,
+            PARTIAL_MERKLE_TREE,
+            merkleHashes
+        );
     }
 
     function createAndDepositQuote()
@@ -1204,7 +1067,7 @@ contract LpRefundTest is PegOutTestBase {
         address lp,
         string memory addressType
     ) internal returns (Quotes.PegOutQuote memory) {
-        bytes memory testBtcAddress = getBtcAddressForType(addressType);
+        bytes memory testBtcScript = getBtcScriptForType(addressType);
         uint32 currentTime = uint32(block.timestamp);
 
         return
@@ -1225,23 +1088,24 @@ contract LpRefundTest is PegOutTestBase {
                 transferConfirmations: 2,
                 expireBlock: uint32(block.number + 4000),
                 expireDate: currentTime + 7200,
-                depositScript: testBtcAddress,
-                btcRefundAddress: testBtcAddress,
-                lpBtcAddress: testBtcAddress
+                depositScript: testBtcScript,
+                btcRefundAddress: testBtcScript,
+                lpBtcAddress: testBtcScript
             });
     }
 
     /// @notice Returns a test Bitcoin address for the given type using FFI
     /// @dev For SegWit addresses, returns witness version + 5-bit words (bech32 format)
     ///      For legacy addresses, returns version byte + raw hash
-    function getBtcAddressForType(
+    function getBtcScriptForType(
         string memory addressType
     ) internal returns (bytes memory) {
-        string[] memory inputs = new string[](4);
+        string[] memory inputs = new string[](5);
         inputs[0] = "npx";
         inputs[1] = "ts-node";
         inputs[2] = HELPER_SCRIPT_GET_BTC_ADDRESS_BYTES;
         inputs[3] = addressType;
+        inputs[4] = "script";
 
         bytes memory result = vm.ffi(inputs);
         return result;

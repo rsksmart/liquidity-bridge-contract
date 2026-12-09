@@ -61,8 +61,9 @@ abstract contract PegOutFuzzTestBase is PegOutTestBase {
         address userAddress
     ) internal view returns (Quotes.PegOutQuote memory) {
         bytes memory testBtcAddress = abi.encodePacked(
-            hex"6f", // Testnet P2PKH version byte
-            hex"89abcdefabbaabbaabbaabbaabbaabbaabbaabba" // 20 bytes hash160
+            hex"76a914", // OP_DUP OP_HASH160 PUSH20
+            hex"89abcdefabbaabbaabbaabbaabbaabbaabbaabba", // 20 bytes hash160
+            hex"88ac" // OP_EQUALVERIFY OP_CHECKSIG
         );
         uint32 currentTime = uint32(block.timestamp);
 
@@ -88,68 +89,6 @@ abstract contract PegOutFuzzTestBase is PegOutTestBase {
                 depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
-            });
-    }
-
-    /// @notice Creates a test PegOut quote with custom BTC address type
-    /// @param value The value amount for the quote
-    /// @param addressType The BTC address type ("p2pkh", "p2sh", "p2wpkh", "p2wsh", "p2tr")
-    /// @param hash160 The 20-byte hash160 for the address
-    /// @return quote The created PegOut quote
-    function createFuzzTestQuoteWithAddressType(
-        uint256 value,
-        string memory addressType,
-        bytes20 hash160
-    ) internal view returns (Quotes.PegOutQuote memory) {
-        bytes memory btcAddress;
-
-        if (keccak256(bytes(addressType)) == keccak256(bytes("p2pkh"))) {
-            btcAddress = abi.encodePacked(hex"6f", hash160);
-        } else if (keccak256(bytes(addressType)) == keccak256(bytes("p2sh"))) {
-            btcAddress = abi.encodePacked(hex"c4", hash160);
-        } else if (
-            keccak256(bytes(addressType)) == keccak256(bytes("p2wpkh"))
-        ) {
-            btcAddress = abi.encodePacked(hex"00", hash160);
-        } else if (keccak256(bytes(addressType)) == keccak256(bytes("p2wsh"))) {
-            btcAddress = abi.encodePacked(
-                hex"00",
-                hash160,
-                hex"0000000000000000000000"
-            ); // 32 bytes for WSH
-        } else {
-            // p2tr
-            btcAddress = abi.encodePacked(
-                hex"01",
-                hash160,
-                hex"0000000000000000000000"
-            ); // 32 bytes for Taproot
-        }
-
-        uint32 currentTime = uint32(block.timestamp);
-
-        return
-            Quotes.PegOutQuote({
-                chainId: block.chainid,
-                callFee: DEFAULT_CALL_FEE,
-                penaltyFee: DEFAULT_PENALTY_FEE,
-                value: value,
-                gasFee: DEFAULT_GAS_FEE,
-                lbcAddress: address(pegOutContract),
-                lpRskAddress: pegOutLp,
-                rskRefundAddress: fuzzUser,
-                nonce: int64(uint64(block.timestamp)),
-                agreementTimestamp: currentTime,
-                depositDateLimit: currentTime +
-                    DEFAULT_DEPOSIT_DATE_LIMIT_OFFSET,
-                transferTime: DEFAULT_TRANSFER_TIME,
-                depositConfirmations: DEFAULT_DEPOSIT_CONFIRMATIONS,
-                transferConfirmations: DEFAULT_TRANSFER_CONFIRMATIONS,
-                expireBlock: uint32(block.number + DEFAULT_EXPIRE_BLOCK_OFFSET),
-                expireDate: currentTime + DEFAULT_EXPIRE_DATE_OFFSET,
-                depositScript: btcAddress,
-                btcRefundAddress: btcAddress,
-                lpBtcAddress: btcAddress
             });
     }
 
