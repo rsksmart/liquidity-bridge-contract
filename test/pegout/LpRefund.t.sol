@@ -407,6 +407,7 @@ contract LpRefundTest is PegOutTestBase {
         bytes memory p2wpkh = abi.encodePacked(hex"0014", hash160);
 
         _refundExpectingInvalidDestination(p2wpkh, p2pkh);
+        _refundExpectingInvalidDestination(p2pkh, p2wpkh);
     }
 
     function test_RefundPegOut_PenalizesLPForSendingBtcAfterExpectedFirstConfirmation()
