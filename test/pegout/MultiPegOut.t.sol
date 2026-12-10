@@ -118,8 +118,9 @@ contract MultiPegOutTest is PegOutTestBase {
         int64 nonce
     ) internal view returns (Quotes.PegOutQuote memory) {
         bytes memory testBtcAddress = abi.encodePacked(
-            hex"6f",
-            hex"89abcdefabbaabbaabbaabbaabbaabbaabbaabba"
+            hex"76a914",
+            hex"89abcdefabbaabbaabbaabbaabbaabbaabbaabba",
+            hex"88ac"
         );
         uint32 currentTime = uint32(block.timestamp);
 

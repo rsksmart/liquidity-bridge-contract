@@ -86,7 +86,6 @@ abstract contract PegOutTestBase is Test {
                 payable(address(bridgeMock)),
                 TEST_DUST_THRESHOLD,
                 address(collateralManagement),
-                false, // mainnet
                 TEST_BTC_BLOCK_TIME,
                 pauseRegistry
             )
@@ -249,7 +248,7 @@ abstract contract PegOutTestBase is Test {
 
     /// @notice Generates a simple mock BTC transaction for testing
 
-    /// @dev Uses FFI helper to generate BTC tx with P2PKH output (same as Hardhat tests)
+    /// @dev Uses the FFI helper; output 0 pays `quote.depositScript` unchanged
     /// @param quote The PegOut quote
     /// @param quoteHash The hash of the quote
     /// @return btcTx The raw BTC transaction bytes
@@ -258,13 +257,13 @@ abstract contract PegOutTestBase is Test {
         bytes32 quoteHash
     ) internal returns (bytes memory) {
         // Use FFI helper for consistency with other tests
-        return _generateBtcTxViaFFI(quote, quoteHash, "p2pkh");
+        return _generateBtcTxViaFFI(quote, quoteHash, "raw");
     }
 
     /// @notice Internal helper to generate BTC transaction via FFI
     /// @param quote The PegOut quote
     /// @param quoteHash The hash of the quote
-    /// @param scriptType The script type (p2pkh, p2sh, p2wpkh, p2wsh, p2tr)
+    /// @param scriptType The script type (p2pkh, p2sh, p2wpkh, p2wsh, p2tr, raw)
     /// @return btcTx The raw BTC transaction bytes
     function _generateBtcTxViaFFI(
         Quotes.PegOutQuote memory quote,

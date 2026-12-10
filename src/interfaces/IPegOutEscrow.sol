@@ -29,7 +29,8 @@ interface IPegOutEscrow {
     /// stay distinct via `nonce` on the quote.
     /// @param refundAddress Who may cancel and who receives refunds
     /// @param amount BTC-equivalent principal in wei after the fee split
-    /// @param destinationScript User BTC payout script / address bytes
+    /// @param destinationScript Output script (scriptPubKey) of the user's BTC destination:
+    /// P2PKH, P2SH, P2WPKH, P2WSH or P2TR
     event PegOutRequested(
         bytes32 indexed requestHash,
         address indexed refundAddress,
@@ -76,7 +77,8 @@ interface IPegOutEscrow {
     /// semantics). Otherwise the residual is absorbed into `callFee` so escrow balance
     /// stays attributed. `msg.value` must exceed `fixedFee + gasFee` and the derived
     /// `amount` must lie in `[minAmount, maxAmount]` or the call reverts.
-    /// @param destinationScript User BTC payout script / address bytes
+    /// @param destinationScript Output script (scriptPubKey) of the user's BTC destination:
+    /// P2PKH, P2SH, P2WPKH, P2WSH or P2TR
     /// @param refundAddress Who may cancel and who receives refunds; must be non-zero
     /// @return requestHash `hashPegOutQuote` of the incomplete quote (`lpRskAddress = 0`)
     function requestPegOut(

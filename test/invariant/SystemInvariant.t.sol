@@ -375,7 +375,6 @@ contract SystemInvariantTest is Test {
                 payable(address(bridgeMock)),
                 DUST_THRESHOLD,
                 address(collateralManagement),
-                false,
                 BTC_BLOCK_TIME,
                 pauseRegistry
             )

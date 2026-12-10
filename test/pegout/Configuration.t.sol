@@ -51,7 +51,6 @@ contract ConfigurationTest is PegOutTestBase {
             payable(address(bridgeMock)),
             TEST_DUST_THRESHOLD,
             address(collateralManagement),
-            false,
             TEST_BTC_BLOCK_TIME,
             pauseRegistry
         );
@@ -66,7 +65,6 @@ contract ConfigurationTest is PegOutTestBase {
             payable(address(bridgeMock)),
             TEST_DUST_THRESHOLD,
             address(collateralManagement),
-            false,
             TEST_BTC_BLOCK_TIME,
             pauseRegistry
         );
@@ -85,7 +83,6 @@ contract ConfigurationTest is PegOutTestBase {
                 payable(address(bridgeMock)),
                 TEST_DUST_THRESHOLD,
                 noCodeAddress, // Address with no code
-                false,
                 TEST_BTC_BLOCK_TIME,
                 pauseRegistry
             )

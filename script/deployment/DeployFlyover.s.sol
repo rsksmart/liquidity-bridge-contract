@@ -226,7 +226,6 @@ contract DeployFlyover is Script {
                     payable(cfg.bridge),
                     cfg.dustThreshold,
                     d.collateralManagementProxy,
-                    cfg.mainnet,
                     cfg.btcBlockTime,
                     PauseRegistry(pauseRegistryProxy)
                 )

@@ -258,7 +258,7 @@ contract WithdrawTest is PegOutTestBase {
         uint256 value,
         address lp
     ) internal returns (Quotes.PegOutQuote memory) {
-        bytes memory testBtcAddress = getBtcAddressForType("p2pkh");
+        bytes memory testBtcScript = getBtcScriptForType("p2pkh");
         uint32 currentTime = uint32(block.timestamp);
 
         return
@@ -279,20 +279,21 @@ contract WithdrawTest is PegOutTestBase {
                 transferConfirmations: 2,
                 expireBlock: uint32(block.number + 4000),
                 expireDate: currentTime + 7200,
-                depositScript: testBtcAddress,
-                btcRefundAddress: testBtcAddress,
-                lpBtcAddress: testBtcAddress
+                depositScript: testBtcScript,
+                btcRefundAddress: testBtcScript,
+                lpBtcAddress: testBtcScript
             });
     }
 
-    function getBtcAddressForType(
+    function getBtcScriptForType(
         string memory addressType
     ) internal returns (bytes memory) {
-        string[] memory inputs = new string[](4);
+        string[] memory inputs = new string[](5);
         inputs[0] = "npx";
         inputs[1] = "ts-node";
         inputs[2] = HELPER_SCRIPT_GET_BTC_ADDRESS_BYTES;
         inputs[3] = addressType;
+        inputs[4] = "script";
 
         bytes memory result = vm.ffi(inputs);
         return result;

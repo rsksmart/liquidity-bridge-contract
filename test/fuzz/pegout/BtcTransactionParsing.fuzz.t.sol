@@ -142,63 +142,6 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         assertTrue(pegOutContract.isQuoteCompleted(quoteHash));
     }
 
-    /// @notice Fuzz test: Malformed transaction with invalid output scripts
-    /// @dev Tests that transactions with malformed output scripts are properly rejected
-    ///      BtcUtils.outputScriptToAddress throws "Unsupported script type" for unrecognized scripts
-    function testFuzz_RefundPegOut_RejectsMalformedTransactions(
-        uint8 invalidScriptLength
-    ) public {
-        // Generate invalid output script lengths that would fail validation
-        // Valid P2PKH is 25 bytes, so anything < 5 is clearly invalid
-        invalidScriptLength = uint8(bound(invalidScriptLength, 1, 4));
-
-        Quotes.PegOutQuote memory quote = createAndDepositFuzzQuote(1 ether);
-        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
-
-        // Create a transaction with valid structure but malformed output script
-        uint64 satAmount = uint64(quote.value / 1e10);
-
-        // Create an invalid output script (too short to be valid P2PKH/P2SH/etc.)
-        bytes memory invalidOutputScript = new bytes(invalidScriptLength);
-        for (uint8 i = 0; i < invalidScriptLength; i++) {
-            invalidOutputScript[i] = bytes1(i); // Fill with some data
-        }
-
-        // Build transaction with malformed output script
-        bytes memory malformedTx = abi.encodePacked(
-            hex"01000000", // Version
-            hex"01", // 1 input
-            hex"013503c427ba46058d2d8ac9221a2f6fd50734a69f19dae65420191e3ada2d40",
-            hex"00000000",
-            hex"6a",
-            hex"47304402205d047dbd8c49aea5bd0400b85a57b2da7e139cec632fb138b7bee1d382fd70ca02201aa529f59b4f66fdf86b0728937a91a40962aedd3f6e30bce5208fec0464d54901210255507b238c6f14735a7abe96a635058da47b05b61737a610bef757f009eea2a4",
-            hex"ffffffff",
-            hex"02", // 2 outputs
-            toLittleEndian64(satAmount),
-            invalidScriptLength,
-            invalidOutputScript,
-            hex"0000000000000000", // 0 amount for OP_RETURN
-            hex"22", // script length (34 bytes)
-            hex"6a20", // OP_RETURN PUSH32
-            quoteHash,
-            hex"00000000" // Locktime
-        );
-
-        // Setup bridge
-        setupFuzzBridgeMock(quote);
-
-        // BtcUtils library throws "Unsupported script type" for unrecognized output scripts
-        vm.prank(pegOutLp);
-        vm.expectRevert("Unsupported script type");
-        pegOutContract.refundPegOut(
-            quoteHash,
-            malformedTx,
-            BLOCK_HEADER_HASH,
-            PARTIAL_MERKLE_TREE,
-            merkleHashes
-        );
-    }
-
     /// @notice Fuzz test: OP_RETURN with incorrect size prefix
     /// @dev Tests that malformed OP_RETURN scripts are rejected with MalformedTransaction
     ///      The contract checks: scriptLength != 33 || scriptContent[0] != 32
@@ -251,116 +194,43 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         );
     }
 
-    /// @notice Fuzz test: Different P2PKH addresses should all work
-    /// @dev Tests with various hash160 values to ensure P2PKH address handling is robust
-    function testFuzz_RefundPegOut_AcceptsDifferentAddressTypes(
-        bytes20 hash160
-    ) public {
-        vm.assume(hash160 != bytes20(0)); // Avoid zero address
-
-        // Test P2PKH address type (most common and reliably supported)
-        Quotes.PegOutQuote memory quote = createFuzzTestQuoteWithAddressType(
-            1 ether,
-            "p2pkh",
-            hash160
-        );
-
-        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
-        bytes memory signature = signFuzzQuote(pegOutLp, quote);
-
-        // Deposit
-        pegOutContract.depositPegOut{value: getTotalQuoteValue(quote)}(
-            quote,
-            signature
-        );
-
-        // Generate P2PKH BTC tx
-        bytes memory btcTx = generateMockBtcTx(quote, quoteHash);
-
-        // Setup bridge
-        setupFuzzBridgeMock(quote);
-
-        // Refund should succeed
-        vm.prank(pegOutLp);
-        pegOutContract.refundPegOut(
-            quoteHash,
-            btcTx,
-            BLOCK_HEADER_HASH,
-            PARTIAL_MERKLE_TREE,
-            merkleHashes
-        );
-
-        assertTrue(pegOutContract.isQuoteCompleted(quoteHash));
-    }
-
-    /// @notice Fuzz test: Transaction with wrong destination address
-    /// @dev Tests that BTC transactions paying to wrong address are rejected
-    ///      Contract validates destination via BtcUtils.outputScriptToAddress which converts
-    ///      output scripts back to addresses, then compares with quote.depositScript
+    /// @notice Fuzz test: Transaction paying a same-type script with a different hash
+    /// @dev Same-length scripts that differ anywhere must fail, so only a full byte comparison passes
     function testFuzz_RefundPegOut_RejectsWrongDestination(
         bytes20 correctHash,
         bytes20 wrongHash
     ) public {
         vm.assume(correctHash != wrongHash);
-        vm.assume(correctHash != bytes20(0) && wrongHash != bytes20(0));
 
-        Quotes.PegOutQuote memory quote = createFuzzTestQuoteWithAddressType(
-            1 ether,
-            "p2pkh",
-            correctHash
+        Quotes.PegOutQuote memory quote = createFuzzTestQuote(1 ether);
+        quote.depositScript = abi.encodePacked(
+            hex"76a914",
+            correctHash,
+            hex"88ac"
         );
-
         bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
-        bytes memory signature = signFuzzQuote(pegOutLp, quote);
-
-        // Deposit
         pegOutContract.depositPegOut{value: getTotalQuoteValue(quote)}(
             quote,
-            signature
+            signFuzzQuote(pegOutLp, quote)
         );
 
-        // Generate BTC tx with wrong destination (P2PKH output script with wrong hash)
-        uint64 satAmount = uint64(quote.value / 1e10);
         bytes memory wrongOutputScript = abi.encodePacked(
             hex"76a914",
             wrongHash,
             hex"88ac"
         );
+        Quotes.PegOutQuote memory payment = createFuzzTestQuote(1 ether);
+        payment.depositScript = wrongOutputScript;
+        bytes memory btcTx = generateMockBtcTx(payment, quoteHash);
 
-        bytes memory btcTx = abi.encodePacked(
-            hex"01000000",
-            hex"01",
-            hex"013503c427ba46058d2d8ac9221a2f6fd50734a69f19dae65420191e3ada2d40",
-            hex"00000000",
-            hex"6a",
-            hex"47304402205d047dbd8c49aea5bd0400b85a57b2da7e139cec632fb138b7bee1d382fd70ca02201aa529f59b4f66fdf86b0728937a91a40962aedd3f6e30bce5208fec0464d54901210255507b238c6f14735a7abe96a635058da47b05b61737a610bef757f009eea2a4",
-            hex"ffffffff",
-            hex"02",
-            toLittleEndian64(satAmount),
-            uint8(wrongOutputScript.length),
-            wrongOutputScript,
-            hex"0000000000000000",
-            hex"22",
-            hex"6a20",
-            quoteHash,
-            hex"00000000"
-        );
-
-        // Setup bridge
         setupFuzzBridgeMock(quote);
-
-        // The contract uses BtcUtils.outputScriptToAddress to convert output script to address
-        // Expected address: quote.depositScript (version byte 0x6f + correctHash for P2PKH testnet)
-        // Actual address: version byte 0x6f + wrongHash (parsed from the output script)
-        bytes memory expectedAddress = abi.encodePacked(hex"6f", correctHash);
-        bytes memory actualAddress = abi.encodePacked(hex"6f", wrongHash);
 
         vm.prank(pegOutLp);
         vm.expectRevert(
             abi.encodeWithSelector(
                 IPegOut.InvalidDestination.selector,
-                expectedAddress,
-                actualAddress
+                quote.depositScript,
+                wrongOutputScript
             )
         );
         pegOutContract.refundPegOut(
@@ -380,16 +250,7 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         bytes32 customHash
     ) internal pure returns (bytes memory) {
         uint64 satAmount = uint64(quote.value / 1e10);
-        bytes memory hash160 = new bytes(20);
-        for (uint i = 0; i < 20; i++) {
-            hash160[i] = quote.depositScript[i + 1];
-        }
-
-        bytes memory outputScript = abi.encodePacked(
-            hex"76a914",
-            hash160,
-            hex"88ac"
-        );
+        bytes memory outputScript = quote.depositScript;
 
         return
             abi.encodePacked(
@@ -418,16 +279,7 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         uint256 customAmount
     ) internal pure returns (bytes memory) {
         uint64 satAmount = uint64(customAmount / 1e10);
-        bytes memory hash160 = new bytes(20);
-        for (uint i = 0; i < 20; i++) {
-            hash160[i] = quote.depositScript[i + 1];
-        }
-
-        bytes memory outputScript = abi.encodePacked(
-            hex"76a914",
-            hash160,
-            hex"88ac"
-        );
+        bytes memory outputScript = quote.depositScript;
 
         return
             abi.encodePacked(
@@ -456,16 +308,7 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         uint8 wrongSize
     ) internal pure returns (bytes memory) {
         uint64 satAmount = uint64(quote.value / 1e10);
-        bytes memory hash160 = new bytes(20);
-        for (uint i = 0; i < 20; i++) {
-            hash160[i] = quote.depositScript[i + 1];
-        }
-
-        bytes memory outputScript = abi.encodePacked(
-            hex"76a914",
-            hash160,
-            hex"88ac"
-        );
+        bytes memory outputScript = quote.depositScript;
 
         return
             abi.encodePacked(

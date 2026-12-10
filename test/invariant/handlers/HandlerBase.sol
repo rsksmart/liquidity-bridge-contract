@@ -94,8 +94,9 @@ abstract contract HandlerBase is Test {
         uint256 nonce
     ) internal {
         bytes memory btcAddr = abi.encodePacked(
-            hex"6f",
-            hex"89abcdefabbaabbaabbaabbaabbaabbaabbaabba"
+            hex"76a914",
+            hex"89abcdefabbaabbaabbaabbaabbaabbaabbaabba",
+            hex"88ac"
         );
         staged.chainId = block.chainid;
         staged.callFee = 0.001 ether;

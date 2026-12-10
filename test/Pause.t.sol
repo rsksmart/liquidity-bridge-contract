@@ -144,7 +144,6 @@ contract PauseTest is Test {
                                 payable(address(bridgeMock)),
                                 2300 * 65164000,
                                 address(collateralManagement),
-                                false,
                                 900,
                                 pauseRegistry
                             )

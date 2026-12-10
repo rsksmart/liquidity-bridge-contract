@@ -252,7 +252,6 @@ abstract contract FlyoverTestBase is Test {
                 payable(address(bridgeMock)),
                 cfg.dustThreshold,
                 address(collateralManagement),
-                cfg.mainnet,
                 cfg.btcBlockTime,
                 pauseRegistry
             )
@@ -362,7 +361,6 @@ abstract contract FlyoverTestBase is Test {
                     payable(address(bridgeMock)),
                     cfg.dustThreshold,
                     cmProxy,
-                    cfg.mainnet,
                     cfg.btcBlockTime,
                     IPauseRegistry(prProxy)
                 )
@@ -694,18 +692,7 @@ abstract contract FlyoverTestBase is Test {
         // Convert quote value from WEI to SAT (divide by 10^10)
         uint64 satAmount = uint64(quote.value / 1e10);
 
-        // Extract P2PKH hash160 from 21-byte address (skip version byte)
-        bytes memory hash160 = new bytes(20);
-        for (uint256 i = 0; i < 20; i++) {
-            hash160[i] = quote.depositScript[i + 1];
-        }
-
-        // Create P2PKH output script
-        bytes memory outputScript = abi.encodePacked(
-            hex"76a914", // OP_DUP OP_HASH160 PUSH20
-            hash160,
-            hex"88ac" // OP_EQUALVERIFY OP_CHECKSIG
-        );
+        bytes memory outputScript = quote.depositScript;
 
         // Build mock transaction
         return

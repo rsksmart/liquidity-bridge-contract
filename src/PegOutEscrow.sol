@@ -5,6 +5,7 @@ import {
     AccessControlDefaultAdminRulesUpgradeable
 } from "@openzeppelin/contracts-upgradeable/access/extensions/AccessControlDefaultAdminRulesUpgradeable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {BtcUtils} from "@rsksmart/btc-transaction-solidity-helper/contracts/BtcUtils.sol";
 import {EmergencyPause} from "./EmergencyPause/EmergencyPause.sol";
 import {ICollateralManagement, CollateralManagementSet} from "./interfaces/ICollateralManagement.sol";
 import {IFlyoverConfigurations} from "./interfaces/IFlyoverConfigurations.sol";
@@ -57,6 +58,11 @@ contract PegOutEscrow is
 
     /// @notice Base for claim-fail freeze duration (`(BASE ** n) * UNIT`)
     uint256 public constant RESTRICTION_BASE = 2;
+
+    uint256 private constant _P2PKH_SCRIPT_LENGTH = 25;
+    uint256 private constant _P2SH_SCRIPT_LENGTH = 23;
+    uint256 private constant _P2WPKH_SCRIPT_LENGTH = 22;
+    uint256 private constant _P2WSH_OR_P2TR_SCRIPT_LENGTH = 34;
 
     // ERC-7201: keccak256(abi.encode(uint256(keccak256("rsk.flyover.PegOutEscrow")) - 1)) & ~bytes32(uint256(0xff))
     bytes32 private constant _PEGOUT_ESCROW_STORAGE =
@@ -134,7 +140,7 @@ contract PegOutEscrow is
         bytes calldata destinationScript,
         address refundAddress
     ) external payable override nonReentrant whenNotSoftPaused returns (bytes32 requestHash) {
-        if (destinationScript.length == 0) revert InvalidDestination();
+        if (!_isSupportedScript(destinationScript)) revert InvalidDestination();
         if (refundAddress == address(0)) revert Flyover.InvalidAddress(refundAddress);
 
         PegOutEscrowStorage storage $ = _getStorage();
@@ -473,6 +479,19 @@ contract PegOutEscrow is
         if (actual != EscrowedPegOutState.REQUESTED) {
             revert InvalidState(requestHash, EscrowedPegOutState.REQUESTED, actual);
         }
+    }
+
+    /// @dev The length selects the one `BtcUtils` check that can match, so a request makes at
+    /// most two library calls.
+    function _isSupportedScript(bytes calldata script) private pure returns (bool) {
+        uint256 length = script.length;
+        if (length == _P2PKH_SCRIPT_LENGTH) return BtcUtils.isP2PKHOutput(script);
+        if (length == _P2SH_SCRIPT_LENGTH) return BtcUtils.isP2SHOutput(script);
+        if (length == _P2WPKH_SCRIPT_LENGTH) return BtcUtils.isP2WPKHOutput(script);
+        if (length == _P2WSH_OR_P2TR_SCRIPT_LENGTH) {
+            return BtcUtils.isP2WSHOutput(script) || BtcUtils.isP2TROutput(script);
+        }
+        return false;
     }
 
     function _getStorage() private pure returns (PegOutEscrowStorage storage $) {

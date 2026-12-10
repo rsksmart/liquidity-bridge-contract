@@ -10,13 +10,14 @@
  * @param quoteHash - The quote hash (32 bytes hex, with or without 0x prefix)
  * @param depositAddress - The deposit address (hex encoded, with or without 0x prefix)
  * @param weiAmount - The amount in WEI (decimal string)
- * @param scriptType - One of: p2pkh, p2sh, p2wpkh, p2wsh, p2tr
+ * @param scriptType - One of: p2pkh, p2sh, p2wpkh, p2wsh, p2tr, raw.
+ *   `raw` writes the given bytes as the output script unchanged.
  */
 
 import { hexlify } from "ethers";
 import { toLeHex } from "./encoding";
 
-type BtcAddressType = "p2pkh" | "p2sh" | "p2wpkh" | "p2wsh" | "p2tr";
+type BtcAddressType = "p2pkh" | "p2sh" | "p2wpkh" | "p2wsh" | "p2tr" | "raw";
 
 const WEI_TO_SAT_CONVERSION = 10n ** 10n;
 const weiToSat = (wei: bigint) =>
@@ -85,6 +86,9 @@ function generateRawTx(
       trPubkey = addressBytes.slice(1);
       outputScript = [0x51, 0x20, ...trPubkey];
       break;
+    case "raw":
+      outputScript = [...addressBytes];
+      break;
     default:
       throw new Error(`Invalid scriptType: ${String(scriptType)}`);
   }
@@ -146,6 +150,7 @@ if (require.main === module) {
       "p2wpkh",
       "p2wsh",
       "p2tr",
+      "raw",
     ];
     if (!validTypes.includes(scriptType as BtcAddressType)) {
       throw new Error(
