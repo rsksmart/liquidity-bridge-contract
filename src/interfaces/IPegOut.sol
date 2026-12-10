@@ -143,7 +143,7 @@ interface IPegOut is IPausable, IERC5267 {
     /// @param btcTx the Bitcoin raw transaction without witness data. It must include
     /// the required outputs in this EXACT order
     /// (otherwise the LP risks losing its funds and getting its collateral slashed):
-    /// - output 0: payment to quote.depositAddress
+    /// - output 0: payment to quote.depositScript
     /// - output 1: OP_RETURN storing the quoteHash
     /// The contract validates these outputs by fixed indices during peg-out refunds.
     /// @param btcBlockHeaderHash header hash of the block where the transaction was included

@@ -46,7 +46,7 @@ contract PegOutContract is
     /// @notice The name of the contract (used for EIP712)
     string constant public NAME = "PegOutContract";
     Flyover.ProviderType constant private _PEG_TYPE = Flyover.ProviderType.PegOut;
-    // Index of the BTC output that must pay quote.depositAddress during peg-out refund validation.
+    // Index of the BTC output that must pay quote.depositScript during peg-out refund validation.
     uint256 constant private _PAY_TO_ADDRESS_OUTPUT = 0;
     // Index of the BTC output that must be OP_RETURN with the quote hash during peg-out refund validation.
     uint256 constant private _QUOTE_HASH_OUTPUT = 1;
@@ -537,8 +537,8 @@ contract PegOutContract is
             outputs[_PAY_TO_ADDRESS_OUTPUT].pkScript,
             _mainnet
         );
-        if (keccak256(quote.depositAddress) != keccak256(btcTxDestination)) {
-            revert InvalidDestination(quote.depositAddress, btcTxDestination);
+        if (keccak256(quote.depositScript) != keccak256(btcTxDestination)) {
+            revert InvalidDestination(quote.depositScript, btcTxDestination);
         }
     }
 

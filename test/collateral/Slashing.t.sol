@@ -105,7 +105,7 @@ contract SlashingTest is CollateralTestBase {
         quote.lbcAddress = address(collateralManagement);
         quote.lpRskAddress = liquidityProvider;
         quote.rskRefundAddress = user;
-        quote.depositAddress = testBtcAddress;
+        quote.depositScript = testBtcAddress;
         quote.btcRefundAddress = testBtcAddress;
         quote.lpBtcAddress = testBtcAddress;
     }

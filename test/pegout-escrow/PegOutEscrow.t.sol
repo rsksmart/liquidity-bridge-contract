@@ -225,7 +225,7 @@ contract PegOutEscrowTest is Test {
             uint32(block.number + CLAIM_WINDOW_BLOCKS + EXPIRE_BLOCKS)
         );
         assertEq(q.transferConfirmations, uint16(TIER_CONFIRMATIONS));
-        assertEq(q.depositAddress, DEST);
+        assertEq(q.depositScript, DEST);
 
         // Change below dust is folded into callFee (DEFAULT_VALUE residual is small).
         if (change == 0) {
@@ -512,8 +512,8 @@ contract PegOutEscrowTest is Test {
         assertEq(returned.value, quote.value);
         assertEq(returned.callFee, quote.callFee);
         assertEq(
-            keccak256(returned.depositAddress),
-            keccak256(quote.depositAddress)
+            keccak256(returned.depositScript),
+            keccak256(quote.depositScript)
         );
     }
 
@@ -1667,7 +1667,7 @@ contract PegOutEscrowTest is Test {
         inputs[1] = "ts-node";
         inputs[2] = HELPER_SCRIPT_GENERATE_BTC_TX;
         inputs[3] = vm.toString(quoteHash);
-        inputs[4] = vm.toString(quote.depositAddress);
+        inputs[4] = vm.toString(quote.depositScript);
         inputs[5] = vm.toString(amountWei);
         inputs[6] = "p2pkh";
         return vm.ffi(inputs);
@@ -1766,7 +1766,7 @@ contract PegOutEscrowTest is Test {
             ),
             depositConfirmations: 0,
             transferConfirmations: confirmations,
-            depositAddress: destination,
+            depositScript: destination,
             btcRefundAddress: "",
             lpBtcAddress: ""
         });
@@ -2428,7 +2428,7 @@ contract PegOutEscrowIndividualSlashTest is Test {
         inputs[1] = "ts-node";
         inputs[2] = HELPER_SCRIPT_GENERATE_BTC_TX;
         inputs[3] = vm.toString(quoteHash);
-        inputs[4] = vm.toString(quote.depositAddress);
+        inputs[4] = vm.toString(quote.depositScript);
         inputs[5] = vm.toString(quote.value);
         inputs[6] = "p2pkh";
         return vm.ffi(inputs);

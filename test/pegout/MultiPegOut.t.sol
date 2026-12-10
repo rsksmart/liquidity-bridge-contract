@@ -141,7 +141,7 @@ contract MultiPegOutTest is PegOutTestBase {
                 transferConfirmations: 2,
                 expireBlock: uint32(block.number + 1000),
                 expireDate: currentTime + 20000,
-                depositAddress: testBtcAddress,
+                depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
             });

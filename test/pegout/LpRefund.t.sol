@@ -405,8 +405,8 @@ contract LpRefundTest is PegOutTestBase {
 
         // Generate BTC tx with WRONG address
         Quotes.PegOutQuote memory wrongAddressQuote = quote;
-        wrongAddressQuote.depositAddress = new bytes(21); // Different address!
-        wrongAddressQuote.depositAddress[0] = 0x00; // Set version byte
+        wrongAddressQuote.depositScript = new bytes(21); // Different address!
+        wrongAddressQuote.depositScript[0] = 0x00; // Set version byte
         bytes memory btcTx = generateBtcTx(wrongAddressQuote, quoteHash);
 
         // Setup headers
@@ -983,8 +983,8 @@ contract LpRefundTest is PegOutTestBase {
 
         // Generate BTC tx with WRONG address
         Quotes.PegOutQuote memory wrongAddressQuote = quote;
-        wrongAddressQuote.depositAddress = new bytes(21); // Different address!
-        wrongAddressQuote.depositAddress[0] = 0x00; // Set version byte
+        wrongAddressQuote.depositScript = new bytes(21); // Different address!
+        wrongAddressQuote.depositScript[0] = 0x00; // Set version byte
         bytes memory btcTx = generateBtcTx(wrongAddressQuote, quoteHash);
 
         vm.prank(pegOutLp);
@@ -1165,7 +1165,7 @@ contract LpRefundTest is PegOutTestBase {
         inputs[1] = "ts-node";
         inputs[2] = HELPER_SCRIPT_GENERATE_BTC_TX;
         inputs[3] = vm.toString(quoteHash);
-        inputs[4] = vm.toString(quote.depositAddress);
+        inputs[4] = vm.toString(quote.depositScript);
         inputs[5] = vm.toString(quote.value);
         inputs[6] = scriptType;
 
@@ -1225,7 +1225,7 @@ contract LpRefundTest is PegOutTestBase {
                 transferConfirmations: 2,
                 expireBlock: uint32(block.number + 4000),
                 expireDate: currentTime + 7200,
-                depositAddress: testBtcAddress,
+                depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
             });

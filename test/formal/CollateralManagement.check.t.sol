@@ -263,7 +263,7 @@ contract CollateralManagementFormalTest is FormalBase {
     {
         bytes memory testAddr = new bytes(20);
         quote.chainId = block.chainid;
-        quote.depositAddress = testAddr;
+        quote.depositScript = testAddr;
         quote.btcRefundAddress = testAddr;
         quote.lpBtcAddress = testAddr;
     }

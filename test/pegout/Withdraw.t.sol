@@ -279,7 +279,7 @@ contract WithdrawTest is PegOutTestBase {
                 transferConfirmations: 2,
                 expireBlock: uint32(block.number + 4000),
                 expireDate: currentTime + 7200,
-                depositAddress: testBtcAddress,
+                depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
             });

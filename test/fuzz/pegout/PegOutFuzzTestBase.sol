@@ -85,7 +85,7 @@ abstract contract PegOutFuzzTestBase is PegOutTestBase {
                 transferConfirmations: DEFAULT_TRANSFER_CONFIRMATIONS,
                 expireBlock: uint32(block.number + DEFAULT_EXPIRE_BLOCK_OFFSET),
                 expireDate: currentTime + DEFAULT_EXPIRE_DATE_OFFSET,
-                depositAddress: testBtcAddress,
+                depositScript: testBtcAddress,
                 btcRefundAddress: testBtcAddress,
                 lpBtcAddress: testBtcAddress
             });
@@ -147,7 +147,7 @@ abstract contract PegOutFuzzTestBase is PegOutTestBase {
                 transferConfirmations: DEFAULT_TRANSFER_CONFIRMATIONS,
                 expireBlock: uint32(block.number + DEFAULT_EXPIRE_BLOCK_OFFSET),
                 expireDate: currentTime + DEFAULT_EXPIRE_DATE_OFFSET,
-                depositAddress: btcAddress,
+                depositScript: btcAddress,
                 btcRefundAddress: btcAddress,
                 lpBtcAddress: btcAddress
             });

@@ -296,7 +296,7 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
     /// @notice Fuzz test: Transaction with wrong destination address
     /// @dev Tests that BTC transactions paying to wrong address are rejected
     ///      Contract validates destination via BtcUtils.outputScriptToAddress which converts
-    ///      output scripts back to addresses, then compares with quote.depositAddress
+    ///      output scripts back to addresses, then compares with quote.depositScript
     function testFuzz_RefundPegOut_RejectsWrongDestination(
         bytes20 correctHash,
         bytes20 wrongHash
@@ -350,7 +350,7 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         setupFuzzBridgeMock(quote);
 
         // The contract uses BtcUtils.outputScriptToAddress to convert output script to address
-        // Expected address: quote.depositAddress (version byte 0x6f + correctHash for P2PKH testnet)
+        // Expected address: quote.depositScript (version byte 0x6f + correctHash for P2PKH testnet)
         // Actual address: version byte 0x6f + wrongHash (parsed from the output script)
         bytes memory expectedAddress = abi.encodePacked(hex"6f", correctHash);
         bytes memory actualAddress = abi.encodePacked(hex"6f", wrongHash);
@@ -382,7 +382,7 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         uint64 satAmount = uint64(quote.value / 1e10);
         bytes memory hash160 = new bytes(20);
         for (uint i = 0; i < 20; i++) {
-            hash160[i] = quote.depositAddress[i + 1];
+            hash160[i] = quote.depositScript[i + 1];
         }
 
         bytes memory outputScript = abi.encodePacked(
@@ -420,7 +420,7 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         uint64 satAmount = uint64(customAmount / 1e10);
         bytes memory hash160 = new bytes(20);
         for (uint i = 0; i < 20; i++) {
-            hash160[i] = quote.depositAddress[i + 1];
+            hash160[i] = quote.depositScript[i + 1];
         }
 
         bytes memory outputScript = abi.encodePacked(
@@ -458,7 +458,7 @@ contract BtcTransactionParsingFuzzTest is PegOutFuzzTestBase {
         uint64 satAmount = uint64(quote.value / 1e10);
         bytes memory hash160 = new bytes(20);
         for (uint i = 0; i < 20; i++) {
-            hash160[i] = quote.depositAddress[i + 1];
+            hash160[i] = quote.depositScript[i + 1];
         }
 
         bytes memory outputScript = abi.encodePacked(
