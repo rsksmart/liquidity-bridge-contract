@@ -275,12 +275,14 @@ contract PegOutEscrowTest is Test {
     }
 
     /// @dev An unknown length is covered by the empty-destination test. These cases have a
-    /// supported length but fail the opcode check.
+    /// supported length but fail the `BtcUtils` check for that length.
     function test_RequestPegOut_RevertsForUnsupportedScript() public {
         bytes20 h20 = hex"fdcf5430f5da7d951ff0b477ea4104f0ccafed81";
         bytes32 h32 = keccak256("program");
-        bytes[2] memory scripts = [
+        bytes[4] memory scripts = [
             abi.encodePacked(hex"76a914", h20, hex"88ad"), // P2PKH length, wrong last opcode
+            abi.encodePacked(hex"a914", h20, hex"88"), // P2SH length, wrong last opcode
+            abi.encodePacked(hex"0013", h20), // P2WPKH length, wrong push length
             abi.encodePacked(hex"5220", h32) // witness version 2
         ];
 
