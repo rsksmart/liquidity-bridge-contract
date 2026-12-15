@@ -11,6 +11,7 @@ import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.s
 import {Quotes} from "../../src/libraries/Quotes.sol";
 import {Flyover} from "../../src/libraries/Flyover.sol";
 import {IPegOutEscrow} from "../../src/interfaces/IPegOutEscrow.sol";
+import {IPauseRegistry} from "../../src/interfaces/IPauseRegistry.sol";
 
 /// @title Base contract for PegOut tests
 /// @notice Provides shared deployment and setup logic for PegOut tests
@@ -216,6 +217,18 @@ abstract contract PegOutTestBase is Test {
     function initBtcMocks() internal {
         merkleHashes = new bytes32[](1);
         merkleHashes[0] = bytes32(uint256(1));
+    }
+
+    function hardPauseFor(uint256 pauseSeconds, uint256 pauseBlocks) internal {
+        vm.prank(owner);
+        pauseRegistry.setPauseLevel(
+            IPauseRegistry.PauseLevel.Hard,
+            "Hard pause"
+        );
+        vm.warp(block.timestamp + pauseSeconds);
+        vm.roll(block.number + pauseBlocks);
+        vm.prank(owner);
+        pauseRegistry.setPauseLevel(IPauseRegistry.PauseLevel.None, "");
     }
 
     /// @notice Creates a BTC block header with a specific timestamp

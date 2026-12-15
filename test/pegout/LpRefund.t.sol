@@ -512,6 +512,75 @@ contract LpRefundTest is PegOutTestBase {
         );
     }
 
+    function test_RefundPegOut_PenalizesLpRefundingAfterExpireDate() public {
+        Quotes.PegOutQuote memory quote = createAndDepositQuote();
+        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
+        bytes memory btcTx = mockOnTimeBtcPayment(quote, quoteHash);
+
+        vm.warp(uint256(quote.expireDate) + 1);
+
+        expectLpPenalized(quote, quoteHash);
+        vm.prank(pegOutLp);
+        pegOutContract.refundPegOut(
+            quoteHash,
+            btcTx,
+            BLOCK_HEADER_HASH,
+            PARTIAL_MERKLE_TREE,
+            merkleHashes
+        );
+    }
+
+    function test_RefundPegOut_PenalizesLpRefundingAfterExpireBlock() public {
+        Quotes.PegOutQuote memory quote = createAndDepositQuote();
+        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
+        bytes memory btcTx = mockOnTimeBtcPayment(quote, quoteHash);
+
+        vm.roll(uint256(quote.expireBlock) + 1);
+
+        expectLpPenalized(quote, quoteHash);
+        vm.prank(pegOutLp);
+        pegOutContract.refundPegOut(
+            quoteHash,
+            btcTx,
+            BLOCK_HEADER_HASH,
+            PARTIAL_MERKLE_TREE,
+            merkleHashes
+        );
+    }
+
+    function test_RefundPegOut_DoesNotPenalizeLpAtExpiryExtendedByHardPause()
+        public
+    {
+        Quotes.PegOutQuote memory quote = createAndDepositQuote();
+        bytes32 quoteHash = pegOutContract.hashPegOutQuote(quote);
+        bytes memory btcTx = mockOnTimeBtcPayment(quote, quoteHash);
+        uint256 pauseSeconds = 90;
+        uint256 pauseBlocks = 25;
+        hardPauseFor(pauseSeconds, pauseBlocks);
+        uint256 collateralBefore = collateralManagement.getPegOutCollateral(
+            pegOutLp
+        );
+        uint256 lpBalanceBefore = pegOutLp.balance;
+
+        vm.warp(uint256(quote.expireDate) + pauseSeconds);
+        vm.roll(uint256(quote.expireBlock) + pauseBlocks);
+        vm.prank(pegOutLp);
+        pegOutContract.refundPegOut(
+            quoteHash,
+            btcTx,
+            BLOCK_HEADER_HASH,
+            PARTIAL_MERKLE_TREE,
+            merkleHashes
+        );
+
+        assertTrue(pegOutContract.isQuoteCompleted(quoteHash));
+        assertEq(
+            collateralManagement.getPegOutCollateral(pegOutLp),
+            collateralBefore
+        );
+        assertEq(pegOutLp.balance, lpBalanceBefore + getTotalValue(quote));
+    }
+
     function test_RefundPegOut_RevertsWhenPenalizedAndPegOutCollateralBelowPenaltyFee()
         public
     {
@@ -988,6 +1057,35 @@ contract LpRefundTest is PegOutTestBase {
 
         bytes memory result = vm.ffi(inputs);
         return result;
+    }
+
+    function mockOnTimeBtcPayment(
+        Quotes.PegOutQuote memory quote,
+        bytes32 quoteHash
+    ) internal returns (bytes memory btcTx) {
+        bridgeMock.setHeaderByHash(
+            BLOCK_HEADER_HASH,
+            createBtcBlockHeader(uint32(block.timestamp + 100))
+        );
+        bridgeMock.setConfirmations(
+            int256(uint256(quote.transferConfirmations))
+        );
+        btcTx = generateBtcTx(quote, quoteHash);
+    }
+
+    function expectLpPenalized(
+        Quotes.PegOutQuote memory quote,
+        bytes32 quoteHash
+    ) internal {
+        vm.expectEmit(true, true, true, true);
+        emit ICollateralManagement.Penalized(
+            pegOutLp,
+            pegOutLp,
+            quoteHash,
+            Flyover.ProviderType.PegOut,
+            quote.penaltyFee,
+            (quote.penaltyFee * TEST_REWARD_PERCENTAGE) / 10000
+        );
     }
 
     function _refundExpectingInvalidDestination(
