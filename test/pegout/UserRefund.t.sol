@@ -294,6 +294,58 @@ contract UserRefundTest is PegOutTestBase {
         pegOutContract.refundUserPegOut(quoteHash);
     }
 
+    function test_RefundUserPegOut_ExpireDateExtendedByHardPause() public {
+        (
+            Quotes.PegOutQuote memory quote,
+            bytes32 quoteHash
+        ) = depositQuoteExpiringSoon();
+        uint256 pauseSeconds = 90;
+        uint256 pauseBlocks = 25;
+        hardPauseFor(pauseSeconds, pauseBlocks);
+        uint256 userBalanceBefore = user.balance;
+
+        vm.roll(uint256(quote.expireBlock) + pauseBlocks + 1);
+        vm.warp(uint256(quote.expireDate) + pauseSeconds);
+        vm.prank(user);
+        vm.expectRevert(
+            abi.encodeWithSelector(IPegOut.QuoteNotExpired.selector, quoteHash)
+        );
+        pegOutContract.refundUserPegOut(quoteHash);
+
+        vm.warp(uint256(quote.expireDate) + pauseSeconds + 1);
+        vm.prank(user);
+        pegOutContract.refundUserPegOut(quoteHash);
+
+        assertTrue(pegOutContract.isQuoteCompleted(quoteHash));
+        assertEq(user.balance, userBalanceBefore + getTotalValue(quote));
+    }
+
+    function test_RefundUserPegOut_ExpireBlockExtendedByHardPause() public {
+        (
+            Quotes.PegOutQuote memory quote,
+            bytes32 quoteHash
+        ) = depositQuoteExpiringSoon();
+        uint256 pauseSeconds = 90;
+        uint256 pauseBlocks = 25;
+        hardPauseFor(pauseSeconds, pauseBlocks);
+        uint256 userBalanceBefore = user.balance;
+
+        vm.warp(uint256(quote.expireDate) + pauseSeconds + 1);
+        vm.roll(uint256(quote.expireBlock) + pauseBlocks);
+        vm.prank(user);
+        vm.expectRevert(
+            abi.encodeWithSelector(IPegOut.QuoteNotExpired.selector, quoteHash)
+        );
+        pegOutContract.refundUserPegOut(quoteHash);
+
+        vm.roll(uint256(quote.expireBlock) + pauseBlocks + 1);
+        vm.prank(user);
+        pegOutContract.refundUserPegOut(quoteHash);
+
+        assertTrue(pegOutContract.isQuoteCompleted(quoteHash));
+        assertEq(user.balance, userBalanceBefore + getTotalValue(quote));
+    }
+
     function test_RefundUserPegOut_LegacyQuoteWithZeroDepositBlock_IgnoresHistoricalPauseBlocks()
         public
     {
@@ -389,6 +441,24 @@ contract UserRefundTest is PegOutTestBase {
         Quotes.PegOutQuote memory quote
     ) internal pure returns (uint256) {
         return quote.value + quote.callFee + quote.gasFee;
+    }
+
+    function depositQuoteExpiringSoon()
+        internal
+        returns (Quotes.PegOutQuote memory quote, bytes32 quoteHash)
+    {
+        quote = createTestPegOutQuote(1 ether, fullLp);
+        quote.expireDate = uint32(
+            uint256(block.timestamp) + SECONDS_UNTIL_EXPIRATION
+        );
+        quote.expireBlock = uint32(
+            uint256(block.number) + BLOCKS_UNTIL_EXPIRATION
+        );
+        quoteHash = pegOutContract.hashPegOutQuote(quote);
+        pegOutContract.depositPegOut{value: getTotalValue(quote)}(
+            quote,
+            signQuote(fullLp, quote)
+        );
     }
 
     function _setLegacyDepositBlockToZero(bytes32 quoteHash) internal {
