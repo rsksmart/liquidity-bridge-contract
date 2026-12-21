@@ -224,8 +224,7 @@ contract PegOutContract is
         Quotes.PegOutQuote memory quote = _validatePegOutTransaction(quoteHash, btcTx);
         _validateBtcTxConfirmations(quote, btcTx, btcBlockHeaderHash, merkleBranchPath, merkleBranchHashes);
 
-        delete _pegOutQuotes[quoteHash];
-        _pegOutRegistry[quoteHash].completed = true;
+        _markCompleted(quoteHash);
         emit PegOutRefunded(quoteHash);
         _notifyEscrowSettlement(quoteHash, IPegOutEscrow.EscrowedPegOutState.FULFILLED);
 
@@ -238,42 +237,29 @@ contract PegOutContract is
         }
 
         uint256 refundAmount = quote.value + quote.callFee + quote.gasFee;
-        (bool sent,) = quote.lpRskAddress.call{value: refundAmount}("");
-        if (!sent) {
-            _increaseBalance(quote.lpRskAddress, refundAmount);
-        }
+        _payOrCredit(quote.lpRskAddress, refundAmount);
     }
 
     /// @inheritdoc IPegOut
     function refundUserPegOut(bytes32 quoteHash) external nonReentrant whenNotHardPaused override {
-        Quotes.PegOutQuote memory quote = _pegOutQuotes[quoteHash];
-        if (quote.lbcAddress == address(0)) revert Flyover.QuoteNotFound(quoteHash);
+        Quotes.PegOutQuote memory quote = _storedQuote(quoteHash);
 
-        uint256 depositTs = _pegOutRegistry[quoteHash].depositTimestamp;
-        uint256 depositBlock = _pegOutRegistry[quoteHash].depositBlock;
-        uint256 pauseOverlap = pauseRegistry().computePauseOverlap(depositTs, block.timestamp);
-        // Backward-compatibility for legacy quotes predating depositBlock tracking.
-        uint256 pauseBlocks = _computePauseBlocksFromDeposit(depositBlock);
         // User may refund only after effective expiration (adjusted for hard-pause overlap)
-        // solhint-disable-next-line gas-strict-inequalities
-        if (block.timestamp <= quote.expireDate + pauseOverlap || block.number <= quote.expireBlock + pauseBlocks) {
+        (bool pastExpireDate, bool pastExpireBlock) = _pastPauseAdjustedExpiry(quote, quoteHash);
+        if (!pastExpireDate || !pastExpireBlock) {
             revert QuoteNotExpired(quoteHash);
         }
 
         uint256 valueToTransfer = quote.value + quote.callFee + quote.gasFee;
         address addressToTransfer = quote.rskRefundAddress;
 
-        delete _pegOutQuotes[quoteHash];
-        _pegOutRegistry[quoteHash].completed = true;
+        _markCompleted(quoteHash);
 
         emit PegOutUserRefunded(quoteHash, addressToTransfer, valueToTransfer);
         _notifyEscrowSettlement(quoteHash, IPegOutEscrow.EscrowedPegOutState.REFUNDED);
         _collateralManagement.slashPegOutCollateral(msg.sender, quote, quoteHash);
 
-        (bool sent,) = addressToTransfer.call{value: valueToTransfer}("");
-        if (!sent) {
-            _increaseBalance(addressToTransfer, valueToTransfer);
-        }
+        _payOrCredit(addressToTransfer, valueToTransfer);
     }
 
     /// @inheritdoc IPegOut
@@ -343,10 +329,23 @@ contract PegOutContract is
         _pegOutEscrow.onSettlement(quoteHash, finalState);
     }
 
+    function _markCompleted(bytes32 quoteHash) private {
+        delete _pegOutQuotes[quoteHash];
+        _pegOutRegistry[quoteHash].completed = true;
+    }
+
     function _storePegOutDeposit(bytes32 quoteHash, Quotes.PegOutQuote calldata quote) private {
         _pegOutQuotes[quoteHash] = quote;
         _pegOutRegistry[quoteHash].depositTimestamp = block.timestamp;
         _pegOutRegistry[quoteHash].depositBlock = block.number;
+    }
+
+    // slither-disable-next-line arbitrary-send-eth,low-level-calls
+    function _payOrCredit(address to, uint256 amount) private {
+        (bool sent,) = to.call{value: amount}("");
+        if (!sent) {
+            _increaseBalance(to, amount);
+        }
     }
 
     function _payPegOutDepositChange(address refundAddress, uint256 change) private {
@@ -428,6 +427,11 @@ contract PegOutContract is
         return _pegOutRegistry[quoteHash].completed;
     }
 
+    function _storedQuote(bytes32 quoteHash) private view returns (Quotes.PegOutQuote memory quote) {
+        quote = _pegOutQuotes[quoteHash];
+        if (quote.lbcAddress == address(0)) revert Flyover.QuoteNotFound(quoteHash);
+    }
+
     /// @notice Whether the LP should be penalized for late BTC delivery or late refund.
     /// @dev The transfer deadline is measured from the registry anchor
     /// (`depositTimestamp` / `depositBlock`: claim time on commit-first, deposit time on legacy).
@@ -453,17 +457,20 @@ contract PegOutContract is
             return true;
         }
 
-        uint256 depositTs = _pegOutRegistry[quoteHash].depositTimestamp;
-        uint256 depositBlock = _pegOutRegistry[quoteHash].depositBlock;
-        uint256 pauseOverlap = pauseRegistry().computePauseOverlap(depositTs, block.timestamp);
-        uint256 pauseBlocks = _computePauseBlocksFromDeposit(depositBlock);
-
         // penalize if LP is refunding after expiration (adjusted for hard pause)
-        if (block.timestamp > quote.expireDate + pauseOverlap || block.number > quote.expireBlock + pauseBlocks) {
-            return true;
-        }
+        (bool pastExpireDate, bool pastExpireBlock) = _pastPauseAdjustedExpiry(quote, quoteHash);
+        return pastExpireDate || pastExpireBlock;
+    }
 
-        return false;
+    function _pastPauseAdjustedExpiry(
+        Quotes.PegOutQuote memory quote,
+        bytes32 quoteHash
+    ) private view returns (bool pastExpireDate, bool pastExpireBlock) {
+        PegOutRecord storage record = _pegOutRegistry[quoteHash];
+        uint256 pauseOverlap = pauseRegistry().computePauseOverlap(record.depositTimestamp, block.timestamp);
+        uint256 pauseBlocks = _computePauseBlocksFromDeposit(record.depositBlock);
+        pastExpireDate = block.timestamp > quote.expireDate + pauseOverlap;
+        pastExpireBlock = block.number > quote.expireBlock + pauseBlocks;
     }
 
     function _computePauseBlocksFromDeposit(
@@ -489,8 +496,7 @@ contract PegOutContract is
     ) private view returns (Quotes.PegOutQuote memory quote) {
         if (_isQuoteCompleted(quoteHash)) revert QuoteAlreadyCompleted(quoteHash);
 
-        quote = _pegOutQuotes[quoteHash];
-        if (quote.lbcAddress == address(0)) revert Flyover.QuoteNotFound(quoteHash);
+        quote = _storedQuote(quoteHash);
 
         BtcUtils.TxRawOutput[] memory outputs = BtcUtils.getOutputs(btcTx);
         _validateBtcTxNullData(outputs, quoteHash);
