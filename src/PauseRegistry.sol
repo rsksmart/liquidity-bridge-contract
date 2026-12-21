@@ -18,6 +18,7 @@ contract PauseRegistry is
     IPauseRegistry
 {
     /// @custom:storage-location erc7201:rsk.flyover.PauseRegistry
+    // Already packed: paused, pauseLevel and pauseTimestamp share one slot, but solhint cannot size enums.
     // solhint-disable-next-line gas-struct-packing
     struct PauseRegistryStorage {
         bool paused;
@@ -227,6 +228,8 @@ contract PauseRegistry is
         pure
         returns (PauseRegistryStorage storage $)
     {
+        // ERC-7201 storage: only assembly can point a storage reference at a fixed slot.
+        // solhint-disable-next-line no-inline-assembly
         assembly {
             $.slot := _PAUSE_REGISTRY_STORAGE
         }

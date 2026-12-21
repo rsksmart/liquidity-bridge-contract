@@ -100,12 +100,12 @@ interface IPegOut is IPausable, IERC5267 {
 
     /// @notice This error is emitted when the get confirmations from the rootstock bridge fails
     /// @param errorCode The error code returned by the rootstock bridge
-    error UnableToGetConfirmations(int errorCode);
+    error UnableToGetConfirmations(int256 errorCode);
 
     /// @notice This error is emitted when the number of confirmations of the Bitcoin transaction is not enough
     /// @param required the required number of confirmations
     /// @param current the current number of confirmations
-    error NotEnoughConfirmations(int required, int current);
+    error NotEnoughConfirmations(int256 required, int256 current);
 
     /// @notice This error is emitted when the quote is not expired yet
     /// @param quoteHash the hash of the quote that is not expired
@@ -118,7 +118,7 @@ interface IPegOut is IPausable, IERC5267 {
 
     /// @notice This error is emitted when the collateral is insufficient to cover the penalty fee
     /// @param amount the amount of collateral that is insufficient
-    error InsufficientCollateral(uint amount);
+    error InsufficientCollateral(uint256 amount);
 
 
     /// @notice This function is used to withdraw funds from the contract

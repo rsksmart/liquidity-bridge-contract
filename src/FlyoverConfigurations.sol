@@ -175,6 +175,7 @@ contract FlyoverConfigurations is
     }
 
     /// @notice This contract does not accept value
+    // receive() only rejects plain RBTC transfers, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     receive() external payable {
         revert Flyover.PaymentNotAllowed();
@@ -196,6 +197,7 @@ contract FlyoverConfigurations is
     /// @param pegOutConfig The initial peg-out configuration
     /// @param pegOutMin Lower bound for every peg-out scalar field
     /// @param pegOutMax Upper bound for every peg-out scalar field
+    // initialize runs once through the proxy at deployment, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     function initialize(
         address defaultAdmin,
@@ -720,18 +722,24 @@ contract FlyoverConfigurations is
     }
 
     function _getStorage() private pure returns (FlyoverConfigurationsStorage storage $) {
+        // ERC-7201 storage: only assembly can point a storage reference at a fixed slot.
+        // solhint-disable-next-line no-inline-assembly
         assembly {
             $.slot := _FLYOVER_CONFIGURATIONS_STORAGE
         }
     }
 
     function _getBounds() private pure returns (FlyoverConfigurationsBounds storage $) {
+        // ERC-7201 storage: only assembly can point a storage reference at a fixed slot.
+        // solhint-disable-next-line no-inline-assembly
         assembly {
             $.slot := _FLYOVER_CONFIGURATIONS_BOUNDS
         }
     }
 
     function _getPegOutStorage() private pure returns (PegOutConfigurationsStorage storage $) {
+        // ERC-7201 storage: only assembly can point a storage reference at a fixed slot.
+        // solhint-disable-next-line no-inline-assembly
         assembly {
             $.slot := _FLYOVER_CONFIGURATIONS_PEGOUT
         }

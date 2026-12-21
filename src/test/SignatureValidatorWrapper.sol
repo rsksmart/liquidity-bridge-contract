@@ -20,6 +20,7 @@ contract SignatureValidatorWrapper {
      * @param signature The signature containing v, r and s
      * @return True if the signature is valid, false otherwise.
      */
+    // Test contract: its functions exist only for tests, so they are not declared in an interface.
     // solhint-disable-next-line comprehensive-interface
     function verify(address addr, bytes32 quoteHash, bytes calldata signature) external pure returns (bool) {
         return SignatureValidator.verify(addr, quoteHash, signature);

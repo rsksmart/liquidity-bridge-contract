@@ -4,6 +4,7 @@ pragma solidity 0.8.25;
 import {IPegOut} from "../interfaces/IPegOut.sol";
 import {Quotes} from "../libraries/Quotes.sol";
 
+// Test contract: its functions exist only for tests, so they are not declared in an interface.
 // solhint-disable comprehensive-interface
 contract MultiPegOutPayer {
     struct PegOutPayment {

@@ -37,10 +37,10 @@ contract FlyoverDiscovery is
     // FlyoverDiscovery State Variables
     // ------------------------------------------------------------
 
-    mapping(uint => Flyover.LiquidityProvider) private _liquidityProviders;
-    mapping(address => uint) private _providerIdByAddress;
+    mapping(uint256 => Flyover.LiquidityProvider) private _liquidityProviders;
+    mapping(address => uint256) private _providerIdByAddress;
     ICollateralManagement private _collateralManagement;
-    uint public lastProviderId;
+    uint256 public lastProviderId;
 
     // v2.6.0
     mapping(address => PendingRegistration) private _pendingRegistrations;
@@ -86,11 +86,11 @@ contract FlyoverDiscovery is
         string calldata apiBaseUrl,
         bool status,
         Flyover.ProviderType providerType
-    ) external payable whenNotSoftPaused returns (uint) {
+    ) external payable whenNotSoftPaused returns (uint256) {
 
        _validateRegistration(name, apiBaseUrl, providerType, msg.sender, msg.value);
 
-        uint providerId = _providerIdByAddress[msg.sender];
+        uint256 providerId = _providerIdByAddress[msg.sender];
         if (providerId == 0) {
             ++lastProviderId;
             providerId = lastProviderId;
@@ -153,7 +153,7 @@ contract FlyoverDiscovery is
 
     /// @inheritdoc IFlyoverDiscovery
     function setProviderStatus(
-        uint providerId,
+        uint256 providerId,
         bool status
     ) external {
         if (msg.sender != defaultAdmin() && msg.sender != _liquidityProviders[providerId].providerAddress) {
@@ -173,7 +173,7 @@ contract FlyoverDiscovery is
     function updateProvider(string calldata name, string calldata apiBaseUrl) external whenNotHardPaused {
         _validateProviderData(name, apiBaseUrl);
         address providerAddress = msg.sender;
-        uint providerId = _providerIdByAddress[providerAddress];
+        uint256 providerId = _providerIdByAddress[providerAddress];
         if (providerId == 0) revert Flyover.ProviderNotRegistered(providerAddress);
 
         Flyover.LiquidityProvider storage lp = _liquidityProviders[providerId];
@@ -184,17 +184,17 @@ contract FlyoverDiscovery is
 
     /// @inheritdoc IFlyoverDiscovery
     function getProviders() external view returns (Flyover.LiquidityProvider[] memory) {
-        uint count = 0;
+        uint256 count = 0;
         uint256 deactivationWindow = _collateralManagement.getResignDelayInBlocks();
         Flyover.LiquidityProvider storage lp;
-        for (uint i = 1; i < lastProviderId + 1; ++i) {
+        for (uint256 i = 1; i < lastProviderId + 1; ++i) {
             if (_shouldBeListed(_liquidityProviders[i], deactivationWindow)) {
                 ++count;
             }
         }
         Flyover.LiquidityProvider[] memory providersToReturn = new Flyover.LiquidityProvider[](count);
         count = 0;
-        for (uint i = 1; i < lastProviderId + 1; ++i) {
+        for (uint256 i = 1; i < lastProviderId + 1; ++i) {
             lp = _liquidityProviders[i];
             if (_shouldBeListed(lp, deactivationWindow)) {
                 providersToReturn[count] = lp;
@@ -220,7 +220,7 @@ contract FlyoverDiscovery is
     // ------------------------------------------------------------
 
     /// @inheritdoc IFlyoverDiscovery
-    function getProvidersId() external view returns (uint) {
+    function getProvidersId() external view returns (uint256) {
         return lastProviderId;
     }
 
@@ -311,6 +311,7 @@ contract FlyoverDiscovery is
     ) private view {
         if (
             providerAddress != msg.sender ||
+            // tx.origin only checks that the caller is an EOA; it is not used for authorization.
             msg.sender != tx.origin // solhint-disable-line avoid-tx-origin
         ) revert NotEOA(providerAddress);
 
@@ -348,7 +349,7 @@ contract FlyoverDiscovery is
     /// @param providerAddress The address of the provider to find
     /// @return The liquidity provider record, reverts if not found
     function _getProvider(address providerAddress) private view returns (Flyover.LiquidityProvider memory) {
-        uint providerId = _providerIdByAddress[providerAddress];
+        uint256 providerId = _providerIdByAddress[providerAddress];
         if (providerId == 0 || _registrationStates[providerAddress] != RegistrationState.Approved) {
             revert Flyover.ProviderNotRegistered(providerAddress);
         }

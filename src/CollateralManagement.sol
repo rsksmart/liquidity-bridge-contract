@@ -17,6 +17,7 @@ import {Quotes} from "./libraries/Quotes.sol";
 /// @notice This contract is used to manage the collateral related aspects of the Flyover system.
 /// This involves adding, slashing, resigning and withdrawing collateral.
 /// @author Rootstock Labs
+// Upgradeable: moving state variables into a struct would change the storage layout.
 // solhint-disable-next-line max-states-count
 contract CollateralManagementContract is
     AccessControlDefaultAdminRulesUpgradeable,
@@ -103,6 +104,7 @@ contract CollateralManagementContract is
         _disableInitializers();
     }
 
+    // receive() only rejects plain RBTC transfers, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     receive() external payable {
         revert Flyover.PaymentNotAllowed();
@@ -141,6 +143,7 @@ contract CollateralManagementContract is
     /// @param resignDelayInBlocks The delay in blocks before a liquidity provider can withdraw their collateral
     /// @param rewardPercentage The reward percentage from the penalty fee of the quotes that the punisher will receive
     /// @param pauseRegistry The central PauseRegistry for pause state
+    // initialize runs once through the proxy at deployment, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     function initialize(
         address defaultAdmin,
@@ -179,7 +182,7 @@ contract CollateralManagementContract is
     /// @notice Sets the minimum collateral required for a liquidity provider **per operation**
     /// @param minCollateral The new minimum collateral
     // solhint-disable-next-line comprehensive-interface
-    function setMinCollateral(uint minCollateral) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setMinCollateral(uint256 minCollateral) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (minCollateral < 1) revert MinCollateralTooLow(minCollateral);
         emit MinCollateralSet(_minCollateral, minCollateral);
         _minCollateral = minCollateral;
@@ -188,7 +191,7 @@ contract CollateralManagementContract is
     /// @notice Sets the resignation delay in blocks
     /// @param resignDelayInBlocks The new resignation delay in blocks
     // solhint-disable-next-line comprehensive-interface
-    function setResignDelayInBlocks(uint resignDelayInBlocks) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setResignDelayInBlocks(uint256 resignDelayInBlocks) external onlyRole(DEFAULT_ADMIN_ROLE) {
         emit ResignDelayInBlocksSet(_resignDelayInBlocks, resignDelayInBlocks);
         _resignDelayInBlocks = resignDelayInBlocks;
     }
@@ -257,7 +260,7 @@ contract CollateralManagementContract is
         Quotes.PegOutQuote calldata quote,
         bytes32 quoteHash
     ) external onlyRole(COLLATERAL_SLASHER) override {
-        uint penalty = Math.min(
+        uint256 penalty = Math.min(
             quote.penaltyFee,
             _pegOutCollateral[quote.lpRskAddress]
         );

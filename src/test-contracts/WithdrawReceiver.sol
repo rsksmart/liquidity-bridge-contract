@@ -3,6 +3,7 @@ pragma solidity 0.8.25;
 
 import {IPegIn} from "../interfaces/IPegIn.sol";
 
+// Test contract: its functions exist only for tests, so they are not declared in an interface.
 /* solhint-disable comprehensive-interface */
 contract WithdrawReceiver {
     bool private _fail;
@@ -15,6 +16,7 @@ contract WithdrawReceiver {
         _pegInContract = IPegIn(pegInContract);
     }
 
+    // Test receiver: the logic in receive() is the behavior under test.
     // solhint-disable-next-line no-complex-fallback
     receive() external payable {
         if (_fail) {

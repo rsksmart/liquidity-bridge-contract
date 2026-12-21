@@ -13,12 +13,12 @@ interface IFlyoverDiscovery is IPausable {
         Withdrawn
     }
 
-    event Register(uint indexed id, address indexed from, uint256 indexed amount);
-    event RegistrationApproved(uint indexed id, address indexed provider, uint256 indexed amount);
-    event RegistrationRejected(uint indexed id, address indexed provider, uint256 indexed amount);
-    event RegistrationWithdrawn(uint indexed id, address indexed provider, uint256 indexed amount);
+    event Register(uint256 indexed id, address indexed from, uint256 indexed amount);
+    event RegistrationApproved(uint256 indexed id, address indexed provider, uint256 indexed amount);
+    event RegistrationRejected(uint256 indexed id, address indexed provider, uint256 indexed amount);
+    event RegistrationWithdrawn(uint256 indexed id, address indexed provider, uint256 indexed amount);
     event ProviderUpdate(address indexed from, string name, string apiBaseUrl);
-    event ProviderStatusSet(uint indexed id, bool indexed status);
+    event ProviderStatusSet(uint256 indexed id, bool indexed status);
 
     error NotAuthorized(address from);
     error NotEOA(address from);
@@ -26,7 +26,7 @@ interface IFlyoverDiscovery is IPausable {
     error AlreadyRegistered(address from);
     error RegistrationAlreadyPending(address from);
     error RegistrationNotPending(address from);
-    error InsufficientCollateral(uint amount);
+    error InsufficientCollateral(uint256 amount);
     /// @notice Reverts when provider metadata lengths are empty or exceed configured bounds
      /// @param nameLength The observed provider name length
      /// @param apiBaseUrlLength The observed API base URL length
@@ -52,7 +52,7 @@ interface IFlyoverDiscovery is IPausable {
         string calldata apiBaseUrl,
         bool status,
         Flyover.ProviderType providerType
-    ) external payable returns (uint);
+    ) external payable returns (uint256);
 
     /// @notice Withdraws the caller pending registration and refunds collateral
     /// @dev Reverts if caller has no pending registration
@@ -78,7 +78,7 @@ interface IFlyoverDiscovery is IPausable {
     /// @dev Callable by the LP itself or the contract owner
     /// @param providerId The provider identifier
     /// @param status The new status value
-    function setProviderStatus(uint providerId, bool status) external;
+    function setProviderStatus(uint256 providerId, bool status) external;
 
     /// @notice Lists LPs that should be visible to users
     /// @dev A provider is listed if it has sufficient collateral and is not resigned, and either `status`
@@ -100,7 +100,7 @@ interface IFlyoverDiscovery is IPausable {
 
     /// @notice Returns the last assigned provider id
     /// @return lastId Last provider id
-    function getProvidersId() external view returns (uint);
+    function getProvidersId() external view returns (uint256);
 
     /// @notice Returns registration state for a provider address
     /// @param providerAddress The provider address

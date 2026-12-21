@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
+// Test contract: its functions exist only for tests, so they are not declared in an interface.
 // solhint-disable comprehensive-interface
 contract WalletMock {
 
@@ -10,6 +11,7 @@ contract WalletMock {
     event TransactionRejected(address indexed to, uint256 indexed value, bytes reason);
     error PaymentRejected();
 
+    // Test receiver: the logic in receive() is the behavior under test.
     // solhint-disable-next-line no-complex-fallback
     receive() external payable {
         if (_rejectFunds) {

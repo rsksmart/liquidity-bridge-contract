@@ -91,6 +91,7 @@ contract PegOutContract is
         _disableInitializers();
     }
 
+    // receive() only rejects plain RBTC transfers, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     receive() external payable {
         revert Flyover.PaymentNotAllowed();
@@ -150,6 +151,7 @@ contract PegOutContract is
     /// @param collateralManagement the address of the Collateral Management contract
     /// @param btcBlockTime_ the average Bitcoin block time in seconds
     /// @param pauseRegistry the central PauseRegistry for pause state
+    // initialize runs once through the proxy at deployment, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     function initialize(
         address defaultAdmin,
@@ -526,8 +528,8 @@ contract PegOutContract is
         );
         if (confirmations < 0) {
             revert UnableToGetConfirmations(confirmations);
-        } else if (confirmations < int(uint256(quote.transferConfirmations))) {
-            revert NotEnoughConfirmations(int(uint256(quote.transferConfirmations)), confirmations);
+        } else if (confirmations < int256(uint256(quote.transferConfirmations))) {
+            revert NotEnoughConfirmations(int256(uint256(quote.transferConfirmations)), confirmations);
         }
     }
 
@@ -574,6 +576,8 @@ contract PegOutContract is
         }
 
         bytes32 txQuoteHash;
+        // Solidity cannot slice memory bytes, so one load reads the hash after its length byte.
+        // solhint-disable-next-line no-inline-assembly
         assembly {
             txQuoteHash := mload(add(scriptContent, 33)) // 32 bytes after the first byte
         }

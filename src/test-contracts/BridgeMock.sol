@@ -3,24 +3,27 @@ pragma solidity 0.8.25;
 
 import {IBridge} from "../interfaces/IBridge.sol";
 
+// Test contract: its helper functions exist only for tests, so they are not declared in an interface.
 // solhint-disable comprehensive-interface
+// Mock: bridge functions the tests do not use are empty stubs, and the gas-burning loop needs no body.
+// solhint-disable no-empty-blocks
 contract BridgeMock is IBridge {
 
     mapping(bytes32 => uint256) private _amounts;
     mapping(uint256 => bytes) private _headers;
     mapping (bytes32 => bytes) private _headersByHash;
-    int private _confirmations;
+    int256 private _confirmations;
     /// @dev Per-hash confirmations, so a test can prove WHICH hash was proven. A real merkle
     /// proof only confirms the txid it was built for. _confirmations is returned for every hash, so
     /// it cannot express that, and hides any mismatch between the hash a caller derives and the
     /// hash it proves.
-    mapping(bytes32 => int) private _confirmationsByTxHash;
+    mapping(bytes32 => int256) private _confirmationsByTxHash;
     mapping(bytes32 => bool) private _hasTxHashConfirmations;
     /// @dev Set by setConfirmationsFor. While false, the mock returns _confirmations for every
     /// hash, so tests that use only setConfirmations are unaffected.
     bool private _perTxHashConfirmations;
     uint256 private _confirmationsGasBurn;
-    int private _registerError;
+    int256 private _registerError;
 
     error SendFailed();
 
@@ -28,18 +31,16 @@ contract BridgeMock is IBridge {
         _confirmations = 2;
     }
 
-    // solhint-disable-next-line no-empty-blocks
     receive() external payable override {}
 
-    // solhint-disable-next-line gas-calldata-parameters
     function registerFastBridgeBtcTransaction(
-        bytes memory ,
+        bytes calldata ,
         uint256 ,
-        bytes memory,
+        bytes calldata,
         bytes32 derivationArgumentsHash,
-        bytes memory,
+        bytes calldata,
         address payable liquidityBridgeContractAddress,
-        bytes memory ,
+        bytes calldata ,
         bool
     ) external override returns (int256) {
         if (_registerError != 0) {
@@ -51,10 +52,10 @@ contract BridgeMock is IBridge {
         if (!success) {
             revert SendFailed();
         }
-        return int(amount);
+        return int256(amount);
     }
 
-    function setConfirmations(int confirmations) external {
+    function setConfirmations(int256 confirmations) external {
         _confirmations = confirmations;
     }
 
@@ -69,23 +70,18 @@ contract BridgeMock is IBridge {
     /// asked the bridge about. After the first call, the mock ignores the setConfirmations value.
     /// A hash not set with this function returns -5 (invalid merkle branch), as the bridge does for
     /// a proof of another transaction.
-    function setConfirmationsFor(bytes32 btcTxHash, int confirmations) external {
+    function setConfirmationsFor(bytes32 btcTxHash, int256 confirmations) external {
         _confirmationsByTxHash[btcTxHash] = confirmations;
         _hasTxHashConfirmations[btcTxHash] = true;
         _perTxHashConfirmations = true;
     }
 
-    // solhint-disable-next-line no-empty-blocks
     function registerBtcTransaction ( bytes calldata atx, int256 height, bytes calldata pmt ) external override {}
     function addSignature ( bytes calldata pubkey, bytes[] calldata signatures, bytes calldata txhash )
-    // solhint-disable-next-line no-empty-blocks
         external override {}
-    // solhint-disable-next-line no-empty-blocks
     function receiveHeaders ( bytes[] calldata blocks ) external override {}
-    // solhint-disable-next-line no-empty-blocks
     function updateCollections (  ) external override {}
     function registerBtcCoinbaseTransaction ( bytes calldata btcTxSerialized, bytes32 blockHash, bytes
-    // solhint-disable-next-line no-empty-blocks
         calldata pmtSerialized, bytes32 witnessMerkleRoot, bytes32 witnessReservedValue ) external override {}
 
     function getBtcBlockchainBlockHeaderByHeight(uint256 height) external view override returns (bytes memory) {
@@ -101,7 +97,6 @@ contract BridgeMock is IBridge {
     function getBtcTransactionConfirmations ( bytes32 btcTxHash, bytes32, uint256 , bytes32[] calldata  )
         external view override returns (int256) {
         uint256 gasStart = gasleft();
-        // solhint-disable-next-line no-empty-blocks
         while (gasStart - gasleft() < _confirmationsGasBurn) {}
         if (_perTxHashConfirmations) {
             return _hasTxHashConfirmations[btcTxHash] ? _confirmationsByTxHash[btcTxHash] : int256(-5);
@@ -116,10 +111,10 @@ contract BridgeMock is IBridge {
         return abi.encodePacked(part1, part2, part3);
     }
 
-    function getBtcBlockchainBestChainHeight (  ) external pure override returns (int) {return 0;}
+    function getBtcBlockchainBestChainHeight (  ) external pure override returns (int256) {return 0;}
     function getStateForBtcReleaseClient (  ) external pure override returns (bytes memory) {bytes memory b; return b;}
     function getStateForDebugging (  ) external pure override returns (bytes memory) {bytes memory b; return b;}
-    function getBtcBlockchainInitialBlockHeight (  ) external pure override returns (int) {return int(0);}
+    function getBtcBlockchainInitialBlockHeight (  ) external pure override returns (int256) {return int256(0);}
     function getBtcBlockchainBlockHashAtDepth ( int256 ) external pure override returns
         (bytes memory) {bytes memory b; return b;}
     function getBtcTxHashProcessedHeight ( string calldata ) external pure override returns (int64) {return int64(0);}

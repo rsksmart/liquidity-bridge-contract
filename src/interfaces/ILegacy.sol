@@ -9,7 +9,7 @@ interface ILegacyLiquidityBridgeContract {
         string memory apiBaseUrl,
         bool status,
         string memory providerType
-    ) external payable returns (uint);
+    ) external payable returns (uint256);
 
     function depositPegout(
         QuotesV2.PegOutQuote memory quote,

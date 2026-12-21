@@ -3,14 +3,15 @@ pragma solidity 0.8.25;
 
 import {ILegacyLiquidityBridgeContract as LiquidityBridgeContract} from "../interfaces/ILegacy.sol";
 
+// Test contract: its functions exist only for tests, so they are not declared in an interface.
 // solhint-disable comprehensive-interface
 contract Mock {
-    int private _status;
+    int256 private _status;
     uint256 public balance;
 
     error MockError();
 
-    function set(int s) external payable {
+    function set(int256 s) external payable {
         _status = s;
     }
 
@@ -24,7 +25,7 @@ contract Mock {
         );
     }
 
-    function check() external view returns (int) {
+    function check() external view returns (int256) {
         return _status;
     }
 
