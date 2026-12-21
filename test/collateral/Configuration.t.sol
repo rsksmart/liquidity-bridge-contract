@@ -518,6 +518,17 @@ contract ConfigurationTest is CollateralTestBase {
             bytes32(uint256(2))
         );
 
+        vm.roll(30);
+        vm.expectEmit(true, true, true, true, address(collateralManagement));
+        emit ICollateralManagement.RegistrationBlocksBackfilled(30);
+        vm.prank(owner);
+        collateralManagement.initializeRegistrationBlocks();
+    }
+
+    function test_InitializeRegistrationBlocks_EmitsBackfillBlock() public {
+        vm.roll(42);
+        vm.expectEmit(true, true, true, true, address(collateralManagement));
+        emit ICollateralManagement.RegistrationBlocksBackfilled(42);
         vm.prank(owner);
         collateralManagement.initializeRegistrationBlocks();
     }

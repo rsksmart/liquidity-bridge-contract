@@ -2,6 +2,7 @@
 pragma solidity 0.8.25;
 
 import {Test} from "forge-std/Test.sol";
+import {Vm} from "forge-std/Vm.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
 import {PegOutEscrow} from "../../src/PegOutEscrow.sol";
@@ -1304,6 +1305,8 @@ contract PegOutEscrowTest is Test {
         uint256 until1 = escrow.restrictedUntil(lp);
 
         // Clear timed freeze so LP can claim again (count preserved).
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpUnrevoked(lp);
         vm.prank(owner);
         escrow.unrevoke(lp);
         assertEq(escrow.claimFailCount(lp), 1);
@@ -1314,6 +1317,8 @@ contract PegOutEscrowTest is Test {
         bytes32 sk2 = _settlementKey(q2);
         _warpPastFulfillment(q2);
         uint256 failTs2 = block.timestamp;
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpClaimFailed(lp, 2, failTs2 + 4 days);
         vm.prank(other);
         pegOut.refundUserPegOut(sk2);
         assertEq(escrow.claimFailCount(lp), 2);
@@ -1331,6 +1336,8 @@ contract PegOutEscrowTest is Test {
         bytes32 sk3 = _settlementKey(q3);
         _warpPastFulfillment(q3);
         uint256 failTs3 = block.timestamp;
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpClaimFailed(lp, 3, failTs3 + 8 days);
         vm.prank(other);
         pegOut.refundUserPegOut(sk3);
         assertEq(escrow.claimFailCount(lp), 3);
@@ -1440,12 +1447,21 @@ contract PegOutEscrowTest is Test {
         Quotes.PegOutQuote memory q = escrow.getPegOutQuote(requestHash);
         bytes32 settlementKey = _settlementKey(q);
 
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpRevoked(lp);
         vm.prank(owner);
         escrow.revoke(lp);
         assertEq(escrow.restrictedUntil(lp), type(uint256).max);
         assertEq(escrow.claimFailCount(lp), 0);
 
         _warpPastFulfillment(q);
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpClaimFailed(lp, 1, type(uint256).max);
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.PegOutSettled(
+            settlementKey,
+            IPegOutEscrow.EscrowedPegOutState.REFUNDED
+        );
         vm.prank(other);
         pegOut.refundUserPegOut(settlementKey);
 
@@ -1596,6 +1612,216 @@ contract PegOutEscrowTest is Test {
             settlementKey,
             IPegOutEscrow.EscrowedPegOutState.FULFILLED
         );
+    }
+
+    function test_OnSettlement_Refunded_EmitsClaimFailedThenSettled() public {
+        bytes32 quoteHash = _claimDefault();
+        _warpPastFulfillment(escrow.getPegOutQuote(quoteHash));
+
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpClaimFailed(lp, 1, block.timestamp + 2 days);
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.PegOutSettled(
+            quoteHash,
+            IPegOutEscrow.EscrowedPegOutState.REFUNDED
+        );
+        vm.prank(other);
+        pegOut.refundUserPegOut(quoteHash);
+    }
+
+    function test_OnSettlement_Fulfilled_EmitsOnlySettled() public {
+        (
+            ,
+            bytes32 settlementKey,
+            Quotes.PegOutQuote memory quote
+        ) = _claimWithP2pkhDest();
+        bytes memory btcTx = _generateBtcTxWithAmount(
+            quote,
+            settlementKey,
+            quote.value
+        );
+        _setupBridgeConfirmations(quote);
+
+        vm.recordLogs();
+        vm.prank(lp);
+        pegOut.refundPegOut(
+            settlementKey,
+            btcTx,
+            BLOCK_HEADER_HASH,
+            PARTIAL_MERKLE_TREE,
+            merkleHashes
+        );
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 escrowLogs;
+        Vm.Log memory settled;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter == address(escrow)) {
+                ++escrowLogs;
+                settled = logs[i];
+            }
+        }
+        assertEq(escrowLogs, 1);
+        assertEq(settled.topics.length, 2);
+        assertEq(settled.topics[0], IPegOutEscrow.PegOutSettled.selector);
+        assertEq(settled.topics[1], settlementKey);
+        assertEq(
+            abi.decode(settled.data, (uint256)),
+            uint256(IPegOutEscrow.EscrowedPegOutState.FULFILLED)
+        );
+    }
+
+    function test_Revoke_EmitsLpRevoked_AlsoWhenAlreadyRevoked() public {
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpRevoked(lp);
+        vm.prank(owner);
+        escrow.revoke(lp);
+
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpRevoked(lp);
+        vm.prank(owner);
+        escrow.revoke(lp);
+        assertEq(escrow.restrictedUntil(lp), type(uint256).max);
+    }
+
+    function test_Unrevoke_EmitsLpUnrevoked_AlsoWhenNotRestricted() public {
+        assertEq(escrow.restrictedUntil(lp), 0);
+
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.LpUnrevoked(lp);
+        vm.prank(owner);
+        escrow.unrevoke(lp);
+        assertEq(escrow.restrictedUntil(lp), 0);
+    }
+
+    function test_Events_RebuildRestrictionAndFinalStates() public {
+        vm.recordLogs();
+        bytes32[] memory keys = new bytes32[](4);
+        Quotes.PegOutQuote memory fulfilledQuote;
+        (, keys[0], fulfilledQuote) = _claimWithP2pkhDest();
+        bytes memory btcTx = _generateBtcTxWithAmount(
+            fulfilledQuote,
+            keys[0],
+            fulfilledQuote.value
+        );
+        _setupBridgeConfirmations(fulfilledQuote);
+        vm.prank(lp);
+        pegOut.refundPegOut(
+            keys[0],
+            btcTx,
+            BLOCK_HEADER_HASH,
+            PARTIAL_MERKLE_TREE,
+            merkleHashes
+        );
+        keys[1] = _claimDefault();
+        keys[2] = _claimDefault();
+        keys[3] = _claimDefault();
+        _warpPastFulfillment(escrow.getPegOutQuote(keys[3]));
+
+        vm.prank(other);
+        pegOut.refundUserPegOut(keys[1]);
+        vm.prank(owner);
+        escrow.revoke(lp);
+        vm.prank(other);
+        pegOut.refundUserPegOut(keys[2]);
+        vm.prank(owner);
+        escrow.unrevoke(lp);
+        vm.prank(other);
+        pegOut.refundUserPegOut(keys[3]);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(
+            _countEscrowLogs(logs, IPegOutEscrow.LpClaimFailed.selector),
+            3
+        );
+        assertEq(
+            _countEscrowLogs(logs, IPegOutEscrow.PegOutSettled.selector),
+            4
+        );
+        assertEq(_countEscrowLogs(logs, IPegOutEscrow.LpRevoked.selector), 1);
+        assertEq(_countEscrowLogs(logs, IPegOutEscrow.LpUnrevoked.selector), 1);
+        (
+            uint256 failCount,
+            uint256 until,
+            IPegOutEscrow.EscrowedPegOutState[] memory states
+        ) = _rebuildFromEvents(logs, keys);
+
+        assertEq(failCount, 3);
+        assertEq(until, block.timestamp + 8 days);
+        assertEq(failCount, escrow.claimFailCount(lp));
+        assertEq(until, escrow.restrictedUntil(lp));
+        assertEq(
+            uint256(states[0]),
+            uint256(IPegOutEscrow.EscrowedPegOutState.FULFILLED)
+        );
+        for (uint256 i; i < keys.length; ++i) {
+            assertEq(
+                uint256(states[i]),
+                uint256(escrow.getPegOutState(keys[i]))
+            );
+        }
+        for (uint256 i = 1; i < keys.length; ++i) {
+            assertEq(
+                uint256(states[i]),
+                uint256(IPegOutEscrow.EscrowedPegOutState.REFUNDED)
+            );
+        }
+    }
+
+    function _countEscrowLogs(
+        Vm.Log[] memory logs,
+        bytes32 selector
+    ) internal view returns (uint256 count) {
+        for (uint256 i; i < logs.length; ++i) {
+            if (
+                logs[i].emitter == address(escrow) &&
+                logs[i].topics[0] == selector
+            ) {
+                ++count;
+            }
+        }
+    }
+
+    function _rebuildFromEvents(
+        Vm.Log[] memory logs,
+        bytes32[] memory keys
+    )
+        internal
+        view
+        returns (
+            uint256 failCount,
+            uint256 until,
+            IPegOutEscrow.EscrowedPegOutState[] memory states
+        )
+    {
+        states = new IPegOutEscrow.EscrowedPegOutState[](keys.length);
+        bytes32 lpTopic = bytes32(uint256(uint160(lp)));
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory log = logs[i];
+            if (log.emitter != address(escrow)) continue;
+            bytes32 topic = log.topics[0];
+            if (topic == IPegOutEscrow.PegOutSettled.selector) {
+                for (uint256 k; k < keys.length; ++k) {
+                    if (keys[k] == log.topics[1]) {
+                        states[k] = abi.decode(
+                            log.data,
+                            (IPegOutEscrow.EscrowedPegOutState)
+                        );
+                    }
+                }
+            } else if (log.topics.length > 1 && log.topics[1] == lpTopic) {
+                if (topic == IPegOutEscrow.LpRevoked.selector) {
+                    until = type(uint256).max;
+                } else if (topic == IPegOutEscrow.LpUnrevoked.selector) {
+                    until = 0;
+                } else if (topic == IPegOutEscrow.LpClaimFailed.selector) {
+                    (failCount, until) = abi.decode(
+                        log.data,
+                        (uint256, uint256)
+                    );
+                }
+            }
+        }
     }
 
     // -------------------------------------------------------------------------

@@ -65,6 +65,14 @@ interface ICollateralManagement is IPausable {
     /// @param amount The peg-in collateral taken from this LP
     event PegInGlobalSlashShare(address indexed liquidityProvider, uint256 indexed amount);
 
+    /// @notice Emitted once, when the backfill block is recorded
+    /// @dev LPs with collateral but no recorded registration block report this block, for both peg-in and
+    /// peg-out. Emitted even when no such LP exists.
+    /// @param backfillBlock The recorded backfill block
+    // backfillBlock is a value, not a search key.
+    // solhint-disable-next-line gas-indexed-events
+    event RegistrationBlocksBackfilled(uint256 backfillBlock);
+
     /// @notice Emitted when a liquidity provider has already resigned
     /// @param from The address of the liquidity provider
     error AlreadyResigned(address from);

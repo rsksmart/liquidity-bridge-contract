@@ -283,16 +283,19 @@ contract PegOutEscrow is
             _applyClaimFail($, $.quotes[quoteHash].lpRskAddress);
         }
         _terminate($, quoteHash, finalState);
+        emit PegOutSettled(quoteHash, finalState);
     }
 
     /// @inheritdoc IPegOutEscrow
     function revoke(address lp) external override onlyRole(DEFAULT_ADMIN_ROLE) {
         _getStorage().restrictedUntil[lp] = type(uint256).max;
+        emit LpRevoked(lp);
     }
 
     /// @inheritdoc IPegOutEscrow
     function unrevoke(address lp) external override onlyRole(DEFAULT_ADMIN_ROLE) {
         _getStorage().restrictedUntil[lp] = 0;
+        emit LpUnrevoked(lp);
     }
 
     /// @inheritdoc IPegOutEscrow
@@ -382,9 +385,12 @@ contract PegOutEscrow is
     /// @dev Admin revoke (`type(uint256).max`) takes precedence over timed freezes.
     function _applyClaimFail(PegOutEscrowStorage storage $, address lp) private {
         uint256 n = ++$.claimFailCount[lp];
-        if ($.restrictedUntil[lp] != type(uint256).max) {
-            $.restrictedUntil[lp] = block.timestamp + ((RESTRICTION_BASE ** n) * RESTRICTION_UNIT);
+        uint256 until = $.restrictedUntil[lp];
+        if (until != type(uint256).max) {
+            until = block.timestamp + ((RESTRICTION_BASE ** n) * RESTRICTION_UNIT);
+            $.restrictedUntil[lp] = until;
         }
+        emit LpClaimFailed(lp, n, until);
     }
 
     // slither-disable-next-line arbitrary-send-eth,low-level-calls
