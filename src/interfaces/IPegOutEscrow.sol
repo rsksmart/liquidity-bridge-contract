@@ -46,6 +46,8 @@ interface IPegOutEscrow {
     event PegOutCancelled(bytes32 indexed requestHash);
 
     /// @notice Emitted when nobody claimed by the claim deadline and the user is refunded
+    // amount is a value, not a search key, and indexing it would change the log layout.
+    // solhint-disable-next-line gas-indexed-events
     event PegOutRefundedOnNoClaim(bytes32 indexed requestHash, address indexed refundAddress, uint256 amount);
 
     /// @notice Emitted when {refundOnNoClaim} does not run global slash (user still refunded).

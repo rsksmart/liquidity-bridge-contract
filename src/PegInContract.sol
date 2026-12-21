@@ -159,6 +159,8 @@ contract PegInContract is
     /// @param newRegistry The new PegInAddressRegistry address
     /// @param oldConfigurations The previous FlyoverConfigurations address
     /// @param newConfigurations The new FlyoverConfigurations address
+    // The registries are the search keys; the configurations stay in the data to keep the log layout.
+    // solhint-disable-next-line gas-indexed-events
     event PegInDependenciesSet(
         address indexed oldRegistry,
         address indexed newRegistry,
@@ -526,6 +528,108 @@ contract PegInContract is
         }
     }
 
+    /// @notice Sends RBTC to the peg-in destination address
+    /// @dev Forwards gasLimit gas, plus the 2300-gas stipend when expected > 0:
+    /// Rootstock has no 63/64 rule, so an unlimited call lets the destination spend all gas and
+    /// revert the claim. Copies no return data, so a large return cannot spend the gas left after
+    /// the call.
+    /// @return success False when the destination refused the RBTC or ran out of gas
+    // slither-disable-next-line arbitrary-send-eth,low-level-calls
+    function _payPegInUser(address rskAddr, uint256 expected, uint256 gasLimit) private returns (bool success) {
+        // solhint-disable-next-line no-inline-assembly
+        assembly {
+            success := call(gasLimit, rskAddr, expected, 0, 0, 0, 0)
+        }
+    }
+
+    /// @notice Records the claim, then pays rskAddr or makes the OP_RETURN contract call
+    /// @dev The LP fronts exactly what the destination receives. Settlement repays the LP callFee
+    /// and gasFee through the claim record.
+    /// @param pegInId The id of the claimed peg-in
+    /// @param rskAddr The RSK destination address of the peg-in
+    /// @param terms The deposit terms from {_checkDepositRules}
+    /// @param requestGas The gas of requestPegIn without the forwarded gas, from {_requestGas}
+    /// @param maxGasPriceAboveBaseFee The gas price cap of the active configuration
+    function _recordClaimAndPay(
+        bytes32 pegInId,
+        address rskAddr,
+        DepositTerms memory terms,
+        uint256 requestGas,
+        uint256 maxGasPriceAboveBaseFee
+    ) private {
+        uint256 gasLimit = terms.hasCall ? terms.maxGasLimit : _MAX_REFUND_GAS_LIMIT;
+        uint256 gasPrice = _cappedGasPrice(tx.gasprice, block.basefee, maxGasPriceAboveBaseFee);
+        uint256 gasFee = _gasFee(requestGas, gasLimit, gasPrice);
+        uint256 remainingAmount = terms.cappedAmount - terms.callFee;
+        if (gasFee > remainingAmount) revert GasFeeTooHigh(gasFee, remainingAmount);
+        // Settlement pays rskAddr the part of the deposit above the cap, from the bridge release
+        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.callFee + gasFee);
+
+        _pegInClaims[pegInId] = PegInClaim({
+            claimer: msg.sender,
+            success: true,
+            frontedAmount: netToUser,
+            feeAtClaim: terms.callFee,
+            gasFeeAtClaim: gasFee,
+            requestBlock: block.number
+        });
+        // Stored as paid before the call: a failed call also reverts anything the destination
+        // did during it, so no re-entry can act on a paid claim that is later marked failed
+        address destination = terms.hasCall ? terms.destination : rskAddr;
+        bool success = terms.hasCall
+            ? _callDestination(destination, netToUser, gasLimit, terms.opReturnData)
+            : _payPegInUser(rskAddr, netToUser, gasLimit);
+        if (!success) {
+            PegInClaim storage claim = _pegInClaims[pegInId];
+            claim.success = false;
+            claim.frontedAmount = 0;
+            // The LP keeps the RBTC it fronted, so settlement repays only callFee and gasFee
+            _increaseBalance(msg.sender, msg.value);
+        }
+        emit PegInRequested(
+            pegInId, msg.sender, rskAddr, terms.amount, netToUser, success, destination, gasFee
+        );
+    }
+
+    /// @notice Makes the contract call that the deposit's OP_RETURN asks for
+    /// @dev Forwards gasLimit from the OP_RETURN, so the LP cannot change it. Reverts with
+    /// {InsufficientCallGas} when less than gasLimit + _CALL_GAS_RESERVE is left, because Rootstock
+    /// gives the destination only the gas that is left. Copies no return data, so a large return
+    /// cannot use up the gas left after the call.
+    /// @param destination The contract to call
+    /// @param value The RBTC to send with the call
+    /// @param gasLimit The gas to forward, before the stipend
+    /// @param payload The OP_RETURN payload; callData starts at
+    /// {BtcTransactionReader-FLYOVER_CALL_DATA_OFFSET}
+    /// @return success False when the call reverted or ran out of gas
+    // slither-disable-next-line arbitrary-send-eth,low-level-calls
+    function _callDestination(address destination, uint256 value, uint256 gasLimit, bytes memory payload)
+        private
+        returns (bool success)
+    {
+        uint256 required = gasLimit + _CALL_GAS_RESERVE;
+        if (gasleft() < required) revert InsufficientCallGas(gasleft(), required);
+        uint256 offset = BtcTransactionReader.FLYOVER_CALL_DATA_OFFSET;
+        // solhint-disable-next-line no-inline-assembly
+        assembly {
+            let callData := add(add(payload, 0x20), offset)
+            let callDataLength := sub(mload(payload), offset)
+            success := call(gasLimit, destination, value, callData, callDataLength, 0, 0)
+        }
+    }
+
+    /// @notice This function is used to decrease the balance of an account
+    /// @dev This function must remain private. Any exposure can lead to a loss of funds.
+    /// It is responsibility of the caller to ensure that the account is a liquidity provider
+    /// @param dest The address of account
+    /// @param amount The amount of balance to decrease
+    function _decreaseBalance(address dest, uint256 amount) private {
+        if (amount > 0) {
+            _balances[dest] -= amount;
+            emit BalanceDecrease(dest, amount);
+        }
+    }
+
     /// @dev Loads a not-yet-settled peg-in or reverts. The claim is empty when no LP claimed.
     function _requireUnsettled(bytes32 pegInId) private view returns (PegInClaim memory claim) {
         if (_pegInSettled[pegInId]) {
@@ -665,80 +769,6 @@ contract PegInContract is
         }
     }
 
-    /// @notice Sends RBTC to the peg-in destination address
-    /// @dev Forwards gasLimit gas, plus the 2300-gas stipend when expected > 0:
-    /// Rootstock has no 63/64 rule, so an unlimited call lets the destination spend all gas and
-    /// revert the claim. Copies no return data, so a large return cannot spend the gas left after
-    /// the call.
-    /// @return success False when the destination refused the RBTC or ran out of gas
-    // slither-disable-next-line arbitrary-send-eth,low-level-calls
-    function _payPegInUser(address rskAddr, uint256 expected, uint256 gasLimit) private returns (bool success) {
-        // solhint-disable-next-line no-inline-assembly
-        assembly {
-            success := call(gasLimit, rskAddr, expected, 0, 0, 0, 0)
-        }
-    }
-
-    /// @notice Records the claim, then pays rskAddr or makes the OP_RETURN contract call
-    /// @dev The LP fronts exactly what the destination receives. Settlement repays the LP callFee
-    /// and gasFee through the claim record.
-    /// @param pegInId The id of the claimed peg-in
-    /// @param rskAddr The RSK destination address of the peg-in
-    /// @param terms The deposit terms from {_checkDepositRules}
-    /// @param requestGas The gas of requestPegIn without the forwarded gas, from {_requestGas}
-    /// @param maxGasPriceAboveBaseFee The gas price cap of the active configuration
-    function _recordClaimAndPay(
-        bytes32 pegInId,
-        address rskAddr,
-        DepositTerms memory terms,
-        uint256 requestGas,
-        uint256 maxGasPriceAboveBaseFee
-    ) private {
-        uint256 gasLimit = terms.hasCall ? terms.maxGasLimit : _MAX_REFUND_GAS_LIMIT;
-        uint256 gasPrice = _cappedGasPrice(tx.gasprice, block.basefee, maxGasPriceAboveBaseFee);
-        uint256 gasFee = _gasFee(requestGas, gasLimit, gasPrice);
-        uint256 remainingAmount = terms.cappedAmount - terms.callFee;
-        if (gasFee > remainingAmount) revert GasFeeTooHigh(gasFee, remainingAmount);
-        // Settlement pays rskAddr the part of the deposit above the cap, from the bridge release
-        uint256 netToUser = _requireCorrectFronting(terms.cappedAmount, terms.callFee + gasFee);
-
-        _pegInClaims[pegInId] = PegInClaim({
-            claimer: msg.sender,
-            success: true,
-            frontedAmount: netToUser,
-            feeAtClaim: terms.callFee,
-            gasFeeAtClaim: gasFee,
-            requestBlock: block.number
-        });
-        // Stored as paid before the call: a failed call also reverts anything the destination
-        // did during it, so no re-entry can act on a paid claim that is later marked failed
-        address destination = terms.hasCall ? terms.destination : rskAddr;
-        bool success = terms.hasCall
-            ? _callDestination(destination, netToUser, gasLimit, terms.opReturnData)
-            : _payPegInUser(rskAddr, netToUser, gasLimit);
-        if (!success) {
-            PegInClaim storage claim = _pegInClaims[pegInId];
-            claim.success = false;
-            claim.frontedAmount = 0;
-            // The LP keeps the RBTC it fronted, so settlement repays only callFee and gasFee
-            _increaseBalance(msg.sender, msg.value);
-        }
-        emit PegInRequested(
-            pegInId, msg.sender, rskAddr, terms.amount, netToUser, success, destination, gasFee
-        );
-    }
-
-    /// @notice The gasFee: what the user pays for the LP's gas
-    /// @dev Charges the gas forwarded to the destination, not the gas it used, because the value
-    /// sent must be fixed before the call.
-    /// @param requestGas The gas of requestPegIn without the forwarded gas, from {_requestGas}
-    /// @param gasLimit The gas requested for the call, before the stipend
-    /// @param gasPrice The price of one unit of gas, in wei
-    /// @return The fee, in wei
-    function _gasFee(uint256 requestGas, uint256 gasLimit, uint256 gasPrice) private pure returns (uint256) {
-        return (requestGas + gasLimit + _CALL_STIPEND) * gasPrice;
-    }
-
     /// @notice The gas of requestPegIn without the gas forwarded to the destination
     /// @param gasStart gasleft() at the start of requestPegIn
     /// @param bridgeGas The gas the confirmations check used
@@ -751,70 +781,6 @@ contract PegInContract is
     {
         uint256 measured = gasStart - gasleft() - bridgeGas;
         return measured + _FIXED_REQUEST_GAS + _CALLDATA_GAS_PER_BYTE * btcTxLength;
-    }
-
-    /// @notice The gas price that gasFee uses
-    /// @dev The LP chooses tx.gasprice and can pay more to be mined sooner. The cap limits how much
-    /// of that the user pays.
-    /// @param gasPrice The gas price of the LP's transaction, in wei
-    /// @param baseFee The block's base fee, in wei; on Rootstock, the block's minimum gas price
-    /// @param maxAboveBaseFee How far above baseFee the price may be, in basis points over 10,000
-    /// @return The lower of gasPrice and the cap, in wei
-    function _cappedGasPrice(uint256 gasPrice, uint256 baseFee, uint256 maxAboveBaseFee)
-        private
-        pure
-        returns (uint256)
-    {
-        uint256 cap = baseFee * (_BASIS_POINTS + maxAboveBaseFee) / _BASIS_POINTS;
-        return gasPrice < cap ? gasPrice : cap;
-    }
-
-    /// @notice Makes the contract call that the deposit's OP_RETURN asks for
-    /// @dev Forwards gasLimit from the OP_RETURN, so the LP cannot change it. Reverts with
-    /// {InsufficientCallGas} when less than gasLimit + _CALL_GAS_RESERVE is left, because Rootstock
-    /// gives the destination only the gas that is left. Copies no return data, so a large return
-    /// cannot use up the gas left after the call.
-    /// @param destination The contract to call
-    /// @param value The RBTC to send with the call
-    /// @param gasLimit The gas to forward, before the stipend
-    /// @param payload The OP_RETURN payload; callData starts at
-    /// {BtcTransactionReader-FLYOVER_CALL_DATA_OFFSET}
-    /// @return success False when the call reverted or ran out of gas
-    // slither-disable-next-line arbitrary-send-eth,low-level-calls
-    function _callDestination(address destination, uint256 value, uint256 gasLimit, bytes memory payload)
-        private
-        returns (bool success)
-    {
-        uint256 required = gasLimit + _CALL_GAS_RESERVE;
-        if (gasleft() < required) revert InsufficientCallGas(gasleft(), required);
-        uint256 offset = BtcTransactionReader.FLYOVER_CALL_DATA_OFFSET;
-        // solhint-disable-next-line no-inline-assembly
-        assembly {
-            let callData := add(add(payload, 0x20), offset)
-            let callDataLength := sub(mload(payload), offset)
-            success := call(gasLimit, destination, value, callData, callDataLength, 0, 0)
-        }
-    }
-
-    /// @notice This function is used to decrease the balance of an account
-    /// @dev This function must remain private. Any exposure can lead to a loss of funds.
-    /// It is responsibility of the caller to ensure that the account is a liquidity provider
-    /// @param dest The address of account
-    /// @param amount The amount of balance to decrease
-    function _decreaseBalance(address dest, uint256 amount) private {
-        if (amount > 0) {
-            _balances[dest] -= amount;
-            emit BalanceDecrease(dest, amount);
-        }
-    }
-
-    /// @dev Derives pegInId from witness-stripped raw tx bytes.
-    function _resolvePegInId(
-        address rskAddr,
-        bytes calldata btcRawTransaction
-    ) private pure returns (bytes32 pegInId) {
-        BtcTransactionReader.requireWitnessStripped(btcRawTransaction);
-        pegInId = keccak256(abi.encodePacked(rskAddr, BtcUtils.hashBtcTx(btcRawTransaction)));
     }
 
     /// @dev True when LPs had a fair chance to claim this deposit: the transaction is at most
@@ -849,6 +815,42 @@ contract PegInContract is
     function _estimatedRegistrationTime(uint256 registrationBlock) private view returns (uint256) {
         uint256 elapsed = (block.number - registrationBlock) * _MIN_RSK_BLOCK_TIME;
         return elapsed < block.timestamp ? block.timestamp - elapsed : 0;
+    }
+
+    /// @notice The gasFee: what the user pays for the LP's gas
+    /// @dev Charges the gas forwarded to the destination, not the gas it used, because the value
+    /// sent must be fixed before the call.
+    /// @param requestGas The gas of requestPegIn without the forwarded gas, from {_requestGas}
+    /// @param gasLimit The gas requested for the call, before the stipend
+    /// @param gasPrice The price of one unit of gas, in wei
+    /// @return The fee, in wei
+    function _gasFee(uint256 requestGas, uint256 gasLimit, uint256 gasPrice) private pure returns (uint256) {
+        return (requestGas + gasLimit + _CALL_STIPEND) * gasPrice;
+    }
+
+    /// @notice The gas price that gasFee uses
+    /// @dev The LP chooses tx.gasprice and can pay more to be mined sooner. The cap limits how much
+    /// of that the user pays.
+    /// @param gasPrice The gas price of the LP's transaction, in wei
+    /// @param baseFee The block's base fee, in wei; on Rootstock, the block's minimum gas price
+    /// @param maxAboveBaseFee How far above baseFee the price may be, in basis points over 10,000
+    /// @return The lower of gasPrice and the cap, in wei
+    function _cappedGasPrice(uint256 gasPrice, uint256 baseFee, uint256 maxAboveBaseFee)
+        private
+        pure
+        returns (uint256)
+    {
+        uint256 cap = baseFee * (_BASIS_POINTS + maxAboveBaseFee) / _BASIS_POINTS;
+        return gasPrice < cap ? gasPrice : cap;
+    }
+
+    /// @dev Derives pegInId from witness-stripped raw tx bytes.
+    function _resolvePegInId(
+        address rskAddr,
+        bytes calldata btcRawTransaction
+    ) private pure returns (bytes32 pegInId) {
+        BtcTransactionReader.requireWitnessStripped(btcRawTransaction);
+        pegInId = keccak256(abi.encodePacked(rskAddr, BtcUtils.hashBtcTx(btcRawTransaction)));
     }
 
     /// @dev Utility function to return the minimum of two uint256 values

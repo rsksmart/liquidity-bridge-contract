@@ -53,50 +53,6 @@ interface IFlyoverConfigurations {
         uint256 maxGasPriceAboveBaseFee;
     }
 
-    /// @notice Returns the active peg-in parameter set
-    /// @dev The SDK reads it for the user's estimate, every LPS for its serve decision,
-    /// and settlement for amount validation.
-    /// @return configuration The active PegInConfiguration
-    function getPegInConfiguration() external view returns (PegInConfiguration memory configuration);
-
-    /// @notice Calculates the peg-in fee for an amount under the active configuration
-    /// @dev fixedFee + amount * percentageFee / 10_000
-    /// @param amount The peg-in amount, in wei
-    /// @return fee The fee, in wei
-    function calculatePegInFee(uint256 amount) external view returns (uint256 fee);
-
-    /// @notice Returns the BTC confirmations required before a peg-in of the given amount
-    /// may be claimed
-    /// @dev The first tier covering the amount answers. Read by the LPS before claiming
-    /// and enforced by requestPegIn.
-    /// @param amount The peg-in amount, in wei
-    /// @return confirmations The required BTC confirmations
-    function getRequiredPegInBtcConfirmations(uint256 amount) external view returns (uint256 confirmations);
-
-    /// @notice Queues a configuration change, the first step of the time-locked admin change
-    /// @dev Admin-only. The change activates only through applyChange after the configured
-    /// delay; the values are validated against the active bounds at queue time.
-    /// Some changes affect deposits already in flight, and a new call replaces the pending change.
-    /// Before queueing, do the checks in docs/CONFIGURATION_KNOWN_FAULTS.md.
-    /// Returns nothing. Walkthrough anchors: step 2, decision block 2·D.
-    /// @param newConfiguration The configuration to activate after the delay
-    function queueChange(PegInConfiguration calldata newConfiguration) external;
-
-    /// @notice Activates the queued configuration change, the second step of the time-locked
-    /// admin change
-    /// @dev Admin-only. Reverts before the configured delay has elapsed; the values are
-    /// re-validated against the active bounds at apply time, which may themselves have moved
-    /// during the delay through the implementation's own time-locked bounds change.
-    /// Before applying, repeat the checks in docs/CONFIGURATION_KNOWN_FAULTS.md against the
-    /// deposits pending at that moment.
-    /// Returns nothing.
-    /// Walkthrough anchors: step 2, decision block 2·D.
-    function applyChange() external;
-
-    // -------------------------------------------------------------------------
-    // Peg-out
-    // -------------------------------------------------------------------------
-
     /// @notice The full peg-out parameter set
     /// @dev Peg-in fee/limits/tiers plus claim / fulfillment deadlines and `maxMinerFee`.
     /// Escrow request-id preimage, amount/fee split, and overpayment rule: see {IPegOutEscrow}.
@@ -127,6 +83,55 @@ interface IFlyoverConfigurations {
         uint256 maxMinerFee;
     }
 
+    /// @notice Queues a configuration change, the first step of the time-locked admin change
+    /// @dev Admin-only. The change activates only through applyChange after the configured
+    /// delay; the values are validated against the active bounds at queue time.
+    /// Some changes affect deposits already in flight, and a new call replaces the pending change.
+    /// Before queueing, do the checks in docs/CONFIGURATION_KNOWN_FAULTS.md.
+    /// Returns nothing. Walkthrough anchors: step 2, decision block 2·D.
+    /// @param newConfiguration The configuration to activate after the delay
+    function queueChange(PegInConfiguration calldata newConfiguration) external;
+
+    /// @notice Activates the queued configuration change, the second step of the time-locked
+    /// admin change
+    /// @dev Admin-only. Reverts before the configured delay has elapsed; the values are
+    /// re-validated against the active bounds at apply time, which may themselves have moved
+    /// during the delay through the implementation's own time-locked bounds change.
+    /// Before applying, repeat the checks in docs/CONFIGURATION_KNOWN_FAULTS.md against the
+    /// deposits pending at that moment.
+    /// Returns nothing.
+    /// Walkthrough anchors: step 2, decision block 2·D.
+    function applyChange() external;
+
+    /// @notice Queues a peg-out configuration change (time-locked admin path)
+    /// @dev Admin-only. Activates only through {applyPegOutChange} after the configured
+    /// delay (shared timelock policy with peg-in).
+    function queuePegOutChange(PegOutConfiguration calldata newConfiguration) external;
+
+    /// @notice Activates the queued peg-out configuration change
+    /// @dev Admin-only. Reverts before the configured delay has elapsed.
+    function applyPegOutChange() external;
+
+    /// @notice Returns the active peg-in parameter set
+    /// @dev The SDK reads it for the user's estimate, every LPS for its serve decision,
+    /// and settlement for amount validation.
+    /// @return configuration The active PegInConfiguration
+    function getPegInConfiguration() external view returns (PegInConfiguration memory configuration);
+
+    /// @notice Calculates the peg-in fee for an amount under the active configuration
+    /// @dev fixedFee + amount * percentageFee / 10_000
+    /// @param amount The peg-in amount, in wei
+    /// @return fee The fee, in wei
+    function calculatePegInFee(uint256 amount) external view returns (uint256 fee);
+
+    /// @notice Returns the BTC confirmations required before a peg-in of the given amount
+    /// may be claimed
+    /// @dev The first tier covering the amount answers. Read by the LPS before claiming
+    /// and enforced by requestPegIn.
+    /// @param amount The peg-in amount, in wei
+    /// @return confirmations The required BTC confirmations
+    function getRequiredPegInBtcConfirmations(uint256 amount) external view returns (uint256 confirmations);
+
     /// @notice Returns the active peg-out parameter set
     /// @dev SDK estimate, every LPS serve decision, and PegOutEscrow.requestPegOut all
     /// read this. Fee inputs for the frozen amount / fee split live here (`fixedFee`,
@@ -146,13 +151,4 @@ interface IFlyoverConfigurations {
     /// @param amount The peg-out principal, in wei
     /// @return confirmations The required BTC confirmations
     function getRequiredPegOutBtcConfirmations(uint256 amount) external view returns (uint256 confirmations);
-
-    /// @notice Queues a peg-out configuration change (time-locked admin path)
-    /// @dev Admin-only. Activates only through {applyPegOutChange} after the configured
-    /// delay (shared timelock policy with peg-in).
-    function queuePegOutChange(PegOutConfiguration calldata newConfiguration) external;
-
-    /// @notice Activates the queued peg-out configuration change
-    /// @dev Admin-only. Reverts before the configured delay has elapsed.
-    function applyPegOutChange() external;
 }

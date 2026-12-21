@@ -28,6 +28,8 @@ contract PegInAddressRegistry is
     IPegInAddressRegistry
 {
     /// @custom:storage-location erc7201:rsk.flyover.PegInAddressRegistry
+    // Already packed: solhint cannot size contract types, and reordering would change the storage layout.
+    // solhint-disable-next-line gas-struct-packing
     struct PegInAddressRegistryStorage {
         IBridge bridge;
         IFlyoverConfigurations configurations;

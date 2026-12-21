@@ -47,6 +47,8 @@ library BtcTransactionReader {
     /// @param maxGasLimit The gas the call requests; 0 unless found and fault is None
     /// @param data The whole payload; callData starts at {FLYOVER_CALL_DATA_OFFSET}. Empty unless
     /// found and fault is None
+    // Only used in memory, where every field takes a full word, so field order saves nothing.
+    // solhint-disable-next-line gas-struct-packing
     struct FlyoverOpReturn {
         bool found;
         OpReturnFault fault;
