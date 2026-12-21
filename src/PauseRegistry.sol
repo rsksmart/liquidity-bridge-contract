@@ -209,11 +209,13 @@ contract PauseRegistry is
         string memory reason
     ) internal {
         PauseRegistryStorage storage $ = _getPauseRegistryStorage();
-        bool wasPaused = $.pauseLevel != IPauseRegistry.PauseLevel.None;
+        IPauseRegistry.PauseLevel previousLevel = $.pauseLevel;
+        bool wasPaused = previousLevel != IPauseRegistry.PauseLevel.None;
         if (level != IPauseRegistry.PauseLevel.None) {
             $.pauseReason = reason;
         }
         _setPauseLevel(level);
+        emit PauseLevelSet(msg.sender, previousLevel, level, $.pauseReason);
         bool isPaused = level != IPauseRegistry.PauseLevel.None;
         if (!wasPaused && isPaused) {
             emit EmergencyPaused(msg.sender, $.pauseReason);

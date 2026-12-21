@@ -440,6 +440,7 @@ contract CollateralManagementContract is
         uint256 amount = _pegOutCollateral[providerAddress] + _pegInCollateral[providerAddress];
         if (amount < 1) {
             _resignationBlockNum[providerAddress] = 0;
+            emit ResignationCleared(providerAddress);
             return;
         }
         _pegOutCollateral[providerAddress] = 0;

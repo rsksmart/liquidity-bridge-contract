@@ -23,6 +23,12 @@ interface ICollateralManagement is IPausable {
     /// @param addr The address of the liquidity provider
     event Resigned(address indexed addr);
 
+    /// @notice Emitted when a resigned liquidity provider with no collateral left withdraws after the resign
+    /// delay, which clears the resignation without moving funds
+    /// @dev A withdrawal that moves collateral also clears the resignation, and emits {WithdrawCollateral} instead.
+    /// @param addr The address of the liquidity provider
+    event ResignationCleared(address indexed addr);
+
     /// @notice Emitted when the rewards are withdrawn by a punisher
     /// @param caller The punisher whose rewards were withdrawn (msg.sender)
     /// @param recipient The address that received the withdrawn rewards

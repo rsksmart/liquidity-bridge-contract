@@ -10,6 +10,13 @@ interface IPauseRegistry {
         Hard
     }
 
+    /// @notice Emitted on every {setPauseLevel} call, also when the level does not change
+    /// @param by The caller that set the level
+    /// @param previousLevel The level before the call
+    /// @param newLevel The level after the call
+    /// @param reason The stored pause reason after the call; empty when `newLevel` is `None`
+    event PauseLevelSet(address indexed by, PauseLevel previousLevel, PauseLevel newLevel, string reason);
+
     /// @notice Set pause level with an explicit reason.
     /// @dev Setting PauseLevel.None clears the pause reason.
     /// @param level The target pause level

@@ -233,6 +233,7 @@ contract PegOutEscrow is
         $.quotes[quoteHash] = signedQuote;
         $.state[quoteHash] = EscrowedPegOutState.CLAIMED;
         $.requestHashByNonce[nonce] = quoteHash;
+        emit PegOutRekeyed(requestHash, quoteHash);
 
         uint256 valueToSend = signedQuote.value + signedQuote.callFee + signedQuote.gasFee;
         emit PegOutClaimed(msg.sender, quoteHash);
