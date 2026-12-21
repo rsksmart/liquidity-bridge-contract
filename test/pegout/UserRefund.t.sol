@@ -448,12 +448,8 @@ contract UserRefundTest is PegOutTestBase {
         returns (Quotes.PegOutQuote memory quote, bytes32 quoteHash)
     {
         quote = createTestPegOutQuote(1 ether, fullLp);
-        quote.expireDate = uint32(
-            uint256(block.timestamp) + SECONDS_UNTIL_EXPIRATION
-        );
-        quote.expireBlock = uint32(
-            uint256(block.number) + BLOCKS_UNTIL_EXPIRATION
-        );
+        quote.expireDate = uint32(block.timestamp + SECONDS_UNTIL_EXPIRATION);
+        quote.expireBlock = uint32(block.number + BLOCKS_UNTIL_EXPIRATION);
         quoteHash = pegOutContract.hashPegOutQuote(quote);
         pegOutContract.depositPegOut{value: getTotalValue(quote)}(
             quote,
