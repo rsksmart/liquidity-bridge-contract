@@ -54,7 +54,7 @@ When automatic code quality and security checks are ready in the pipeline for ex
 
 ### Lint exceptions
 
-solhint checks `src` with the rules in `.solhint.json`. These rules are turned off there:
+solhint checks `src` with the rules in `.solhint.json` and fails on any warning, both in CI and in the pre-commit hook. These rules are turned off there:
 
 - `not-rely-on-time`: claim windows, expiries and timelocks are measured in seconds, so `block.timestamp` is part of the contracts' logic.
 - `use-natspec`: off until the NatSpec documentation is complete.
