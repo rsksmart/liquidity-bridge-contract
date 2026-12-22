@@ -55,6 +55,17 @@ runs = 256
 depth = 64
 fail_on_revert = false
 
+# forge lint reports on production src only. It skips the legacy contracts, kept unchanged, the test
+# contracts (including the vendored Safe), and test and script code.
+[lint]
+ignore = [
+  "src/legacy/**/*.sol",
+  "src/test-contracts/**/*.sol",
+  "src/test/**/*.sol",
+  "test/**/*.sol",
+  "script/**/*.sol",
+]
+
 [rpc_endpoints]
 rskRegtest = "${REGTEST_RPC_URL}"
 rskTestnet = "${TESTNET_RPC_URL}"
