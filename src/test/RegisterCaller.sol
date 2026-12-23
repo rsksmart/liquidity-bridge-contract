@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+// Test contract: its functions exist only for tests, so they are not declared in an interface.
 /* solhint-disable comprehensive-interface */
 import {IFlyoverDiscovery} from "../interfaces/IFlyoverDiscovery.sol";
 import {Flyover} from "../libraries/Flyover.sol";

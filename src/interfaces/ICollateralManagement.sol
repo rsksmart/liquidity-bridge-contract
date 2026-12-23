@@ -77,12 +77,12 @@ interface ICollateralManagement is IPausable {
     /// @param from The address of the liquidity provider
     /// @param resignationBlockNum The block number at which the liquidity provider resigned
     /// @param resignDelayInBlocks The delay in blocks before a liquidity provider can withdraw their collateral
-    error ResignationDelayNotMet(address from, uint resignationBlockNum, uint resignDelayInBlocks);
+    error ResignationDelayNotMet(address from, uint256 resignationBlockNum, uint256 resignDelayInBlocks);
 
     /// @notice Emitted when a liquidity provider tries to withdraw collateral but the withdrawal fails
     /// @param from The address of the liquidity provider
     /// @param amount The amount of collateral that was attempted to be withdrawn
-    error WithdrawalFailed(address from, uint amount);
+    error WithdrawalFailed(address from, uint256 amount);
 
     /// @notice Emitted when a liquidity provider tries to withdraw collateral but has nothing to withdraw
     /// @param from The address of the liquidity provider

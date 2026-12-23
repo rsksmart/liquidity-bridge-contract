@@ -5,6 +5,7 @@ import {ICollateralManagement} from "../interfaces/ICollateralManagement.sol";
 import {Flyover} from "../libraries/Flyover.sol";
 import {Quotes} from "../libraries/Quotes.sol";
 
+// Test contract: its helper functions exist only for tests, so they are not declared in an interface.
 /* solhint-disable comprehensive-interface */
 contract CollateralManagementMock is ICollateralManagement {
 

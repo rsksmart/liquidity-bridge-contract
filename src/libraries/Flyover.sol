@@ -5,7 +5,7 @@ library Flyover {
     enum ProviderType { PegIn, PegOut, Both }
 
     struct LiquidityProvider {
-        uint id;
+        uint256 id;
         address providerAddress;
         bool status;
         ProviderType providerType;
@@ -24,7 +24,7 @@ library Flyover {
     error ProviderNotRegistered(address from);
     error IncorrectContract(address expected, address actual);
     error QuoteNotFound(bytes32 quoteHash);
-    error PaymentFailed(address addr, uint amount, bytes reason);
+    error PaymentFailed(address addr, uint256 amount, bytes reason);
     error EmptyBlockHeader(bytes32 heightOrHash);
     error NoBalance(uint256 wanted, uint256 actual);
     error NoContract(address addr);

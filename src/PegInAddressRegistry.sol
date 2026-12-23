@@ -75,6 +75,7 @@ contract PegInAddressRegistry is
     }
 
     /// @notice This contract does not accept value
+    // receive() only rejects plain RBTC transfers, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     receive() external payable {
         revert Flyover.PaymentNotAllowed();
@@ -88,6 +89,7 @@ contract PegInAddressRegistry is
     /// @param configurations The FlyoverConfigurations contract. Zero leaves it unset.
     /// @param pauseRegistry_ The central PauseRegistry for pause state
     /// @param minDepositSats The minimum deposit in satoshis
+    // initialize runs once through the proxy at deployment, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     function initialize(
         address defaultAdmin,
@@ -292,6 +294,8 @@ contract PegInAddressRegistry is
     }
 
     function _getStorage() internal pure returns (PegInAddressRegistryStorage storage $) {
+        // ERC-7201 storage: only assembly can point a storage reference at a fixed slot.
+        // solhint-disable-next-line no-inline-assembly
         assembly {
             $.slot := _PEGIN_ADDRESS_REGISTRY_STORAGE
         }

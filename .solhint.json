@@ -11,7 +11,6 @@
         "ignoreConstructors": true
       }
     ],
-    "no-inline-assembly": "off",
     "payable-fallback": "error",
     "func-param-name-mixedcase": "error",
     "private-vars-leading-underscore": [
@@ -24,7 +23,6 @@
     "ordering": "warn",
     "gas-length-in-loops": "error",
     "comprehensive-interface": "error",
-    "explicit-types": "off",
 
     "use-natspec": "off"
   }

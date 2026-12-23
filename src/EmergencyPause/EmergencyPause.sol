@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
-/* solhint-disable comprehensive-interface */
-
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {IPausable} from "../interfaces/IPausable.sol";
 import {IPauseRegistry} from "../interfaces/IPauseRegistry.sol";
@@ -66,6 +64,7 @@ abstract contract EmergencyPause is Initializable, IPausable {
 
     /// @notice Initialize EmergencyPause with reference to PauseRegistry
     /// @param pauseRegistry_ The central PauseRegistry
+    // Follows OpenZeppelin's __Name_init naming for initializers of upgradeable base contracts.
     // solhint-disable-next-line func-name-mixedcase
     function __EmergencyPause_init(IPauseRegistry pauseRegistry_)
         internal
@@ -85,6 +84,8 @@ abstract contract EmergencyPause is Initializable, IPausable {
         pure
         returns (EmergencyPauseStorage storage $)
     {
+        // ERC-7201 storage: only assembly can point a storage reference at a fixed slot.
+        // solhint-disable-next-line no-inline-assembly
         assembly {
             $.slot := _EMERGENCY_PAUSE_STORAGE
         }

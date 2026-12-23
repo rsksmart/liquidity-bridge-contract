@@ -82,12 +82,14 @@ contract PegOutEscrow is
         _disableInitializers();
     }
 
+    // receive() only rejects plain RBTC transfers, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     receive() external payable {
         revert Flyover.PaymentNotAllowed();
     }
 
     /// @notice Initializes the escrow and wires dependencies.
+    // initialize runs once through the proxy at deployment, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     function initialize(
         address defaultAdmin,
@@ -245,6 +247,7 @@ contract PegOutEscrow is
         PegOutEscrowStorage storage $ = _getStorage();
         _requireRequested($, requestHash);
         Quotes.PegOutQuote memory q = $.quotes[requestHash];
+        // The claim window includes depositDateLimit itself, so the refund opens only after it.
         // solhint-disable-next-line gas-strict-inequalities
         if (block.timestamp <= q.depositDateLimit) {
             revert ClaimWindowOpen(q.depositDateLimit);
@@ -259,7 +262,9 @@ contract PegOutEscrow is
         if (address($.collateralManagement) != address(0)) {
             try $.collateralManagement.globalSlash(q.penaltyFee) {
                 skipped = false;
-            } // solhint-disable-next-line no-empty-blocks
+            }
+            // A reverting slash only leaves skipped true, so the refund still goes through.
+            // solhint-disable-next-line no-empty-blocks
             catch {}
         }
         if (skipped) emit GlobalSlashSkipped(requestHash);
@@ -394,6 +399,7 @@ contract PegOutEscrow is
         uint256 gasLimit = gasleft();
         bytes memory data = "";
         bool success;
+        // A Solidity call copies all return data; this one copies none, so a large return cannot make the payout fail.
         // solhint-disable-next-line no-inline-assembly
         assembly {
             success := call(gasLimit, target, value, add(data, 0x20), mload(data), 0, 0)
@@ -452,6 +458,7 @@ contract PegOutEscrow is
         IFlyoverConfigurations.PegOutConfiguration memory cfg
     ) private view returns (uint256 amount, uint256 callFee, uint256 gasFee, uint256 changeRefund) {
         gasFee = cfg.maxMinerFee;
+        // A value equal to the fees leaves no amount to send, so it must revert too.
         // solhint-disable-next-line gas-strict-inequalities
         if (value <= cfg.fixedFee + gasFee) {
             revert Flyover.InsufficientAmount(value, cfg.fixedFee + gasFee + 1);
@@ -467,7 +474,6 @@ contract PegOutEscrow is
         changeRefund = value - required;
         uint256 dust = $.pegOutContract.dustThreshold();
         // Match PegOutContract.depositPegOut: fold when dust > change (refund when change >= dust).
-        // solhint-disable-next-line gas-strict-inequalities
         if (dust > changeRefund) {
             callFee += changeRefund;
             changeRefund = 0;
@@ -496,6 +502,7 @@ contract PegOutEscrow is
 
     function _getStorage() private pure returns (PegOutEscrowStorage storage $) {
         bytes32 slot = _PEGOUT_ESCROW_STORAGE;
+        // ERC-7201 storage: only assembly can point a storage reference at a fixed slot.
         // solhint-disable-next-line no-inline-assembly
         assembly {
             $.slot := slot

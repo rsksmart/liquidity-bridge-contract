@@ -4,6 +4,7 @@ pragma solidity 0.8.25;
 import {ILegacyLiquidityBridgeContract as LiquidityBridgeContractV2} from "../interfaces/ILegacy.sol";
 import {QuotesV2} from "../legacy/QuotesV2.sol";
 
+// Test contract: its functions exist only for tests, so they are not declared in an interface.
 // solhint-disable comprehensive-interface
 contract PegOutPayer {
     LiquidityBridgeContractV2 public immutable LBC;

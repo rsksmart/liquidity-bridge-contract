@@ -49,13 +49,13 @@ interface IBridge {
         bytes calldata userRefundBtcAddress, address payable liquidityBridgeContractAddress,
         bytes calldata liquidityProviderBtcAddress, bool shouldTransferToContract) external returns (int256);
 
-    function getBtcBlockchainBestChainHeight() external view returns (int);
+    function getBtcBlockchainBestChainHeight() external view returns (int256);
 
     function getStateForBtcReleaseClient() external view returns (bytes memory);
 
     function getStateForDebugging() external view returns (bytes memory);
 
-    function getBtcBlockchainInitialBlockHeight() external view returns (int);
+    function getBtcBlockchainInitialBlockHeight() external view returns (int256);
 
     function getBtcBlockchainBlockHashAtDepth(int256 depth) external view returns (bytes memory);
 

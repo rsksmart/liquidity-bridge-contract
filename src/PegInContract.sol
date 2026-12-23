@@ -23,6 +23,7 @@ import {PegInDerivation} from "./libraries/PegInDerivation.sol";
 /// @notice This contract is used to handle the peg in of the Bitcoin network to the Rootstock network
 /// @dev All non pure/view functions in this contract should be marked as nonReentrant
 /// @author Rootstock Labs
+// Upgradeable: moving state variables into a struct would change the storage layout.
 // solhint-disable-next-line max-states-count
 contract PegInContract is
     AccessControlDefaultAdminRulesUpgradeable,
@@ -180,6 +181,7 @@ contract PegInContract is
         _disableInitializers();
     }
 
+    // receive() accepts RBTC only from the bridge, so it is not part of the interface callers use.
     // solhint-disable-next-line comprehensive-interface
     receive() external payable {
         if (msg.sender != address(_bridge)) {
@@ -195,6 +197,7 @@ contract PegInContract is
     /// @param collateralManagement the address of the Collateral Management contract
     /// @param mainnet whether the contract is on the mainnet or not
     /// @param pauseRegistry_ the central PauseRegistry for pause state
+    // initialize runs once through the proxy at deployment, so it is not part of the interface.
     // solhint-disable-next-line comprehensive-interface
     function initialize(
         address defaultAdmin,
@@ -536,6 +539,7 @@ contract PegInContract is
     /// @return success False when the destination refused the RBTC or ran out of gas
     // slither-disable-next-line arbitrary-send-eth,low-level-calls
     function _payPegInUser(address rskAddr, uint256 expected, uint256 gasLimit) private returns (bool success) {
+        // A Solidity call copies all return data; this one copies none, so a large return cannot use up the gas left.
         // solhint-disable-next-line no-inline-assembly
         assembly {
             success := call(gasLimit, rskAddr, expected, 0, 0, 0, 0)
@@ -610,6 +614,7 @@ contract PegInContract is
         uint256 required = gasLimit + _CALL_GAS_RESERVE;
         if (gasleft() < required) revert InsufficientCallGas(gasleft(), required);
         uint256 offset = BtcTransactionReader.FLYOVER_CALL_DATA_OFFSET;
+        // Sends a slice of the payload without copying it and copies no return data, which a Solidity call cannot do.
         // solhint-disable-next-line no-inline-assembly
         assembly {
             let callData := add(add(payload, 0x20), offset)
@@ -854,12 +859,12 @@ contract PegInContract is
     }
 
     /// @dev Utility function to return the minimum of two uint256 values
-    function _min(uint a, uint b) private pure returns (uint) {
+    function _min(uint256 a, uint256 b) private pure returns (uint256) {
         return a < b ? a : b;
     }
 
     /// @dev Utility function to return the maximum of two uint256 values
-    function _max(uint a, uint b) private pure returns (uint) {
+    function _max(uint256 a, uint256 b) private pure returns (uint256) {
         return a > b ? a : b;
     }
 }

@@ -68,9 +68,9 @@ library Quotes {
 
     function checkAgreedAmount(
         PegInQuote calldata quote,
-        uint transferredAmount
+        uint256 transferredAmount
     ) external pure {
-        uint agreedAmount = 0;
+        uint256 agreedAmount = 0;
         agreedAmount = quote.value + quote.callFee + quote.gasFee;
 
         // Adjust for rounding when converting from wei to sats and back

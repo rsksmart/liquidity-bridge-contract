@@ -1,5 +1,4 @@
+# Gnosis Safe contracts copied as published, used only by the Safe tests.
 src/test-contracts/safe-test-contracts
+# The legacy LiquidityBridgeContract and its libraries, kept unchanged for the legacy deploy and upgrade scripts.
 src/legacy
-
-# TEMPORARY
-src/split
