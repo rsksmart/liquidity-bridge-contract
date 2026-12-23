@@ -52,6 +52,28 @@ interface IPegOutEscrow {
     /// @dev Emitted when Collateral Management is unset (no call) or when the slash attempt reverts.
     event GlobalSlashSkipped(bytes32 indexed requestHash);
 
+    /// @notice Emitted when PegOutContract settles a claimed peg-out through {onSettlement}
+    /// @param quoteHash Completed-quote hash the peg-out is stored under since the claim
+    /// @param finalState `FULFILLED` after the LP refund, `REFUNDED` after the user refund
+    event PegOutSettled(bytes32 indexed quoteHash, EscrowedPegOutState finalState);
+
+    /// @notice Emitted on every {revoke} call, also when `lp` is already revoked
+    /// @param lp Liquidity provider whose `restrictedUntil` is now `type(uint256).max`
+    event LpRevoked(address indexed lp);
+
+    /// @notice Emitted on every {unrevoke} call, also when `lp` was not restricted
+    /// @param lp Liquidity provider whose `restrictedUntil` is now `0`
+    event LpUnrevoked(address indexed lp);
+
+    /// @notice Emitted when a claimed peg-out settles as `REFUNDED` and the LP's claim-fail count goes up
+    /// @dev Also emitted when `lp` is admin-revoked; `restrictedUntil` then stays `type(uint256).max`.
+    /// @param lp Liquidity provider that failed the claim
+    /// @param claimFailCount New claim-fail count of `lp`
+    /// @param restrictedUntil New timestamp until which `lp` cannot claim
+    // claimFailCount and restrictedUntil are values, not search keys.
+    // solhint-disable-next-line gas-indexed-events
+    event LpClaimFailed(address indexed lp, uint256 claimFailCount, uint256 restrictedUntil);
+
     error InvalidDestination();
     error NotServiceable(uint256 amount, uint256 minAmount, uint256 maxAmount);
     error InvalidState(bytes32 requestHash, EscrowedPegOutState expected, EscrowedPegOutState actual);

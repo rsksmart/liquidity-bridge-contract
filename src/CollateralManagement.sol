@@ -174,6 +174,7 @@ contract CollateralManagementContract is
     {
         _pegOutBackfillBlock = block.number;
         _pegInBackfillBlock = block.number;
+        emit RegistrationBlocksBackfilled(block.number);
     }
 
     /// @notice Sets the minimum collateral required for a liquidity provider **per operation**
