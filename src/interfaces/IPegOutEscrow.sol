@@ -52,6 +52,12 @@ interface IPegOutEscrow {
     /// @dev Emitted when Collateral Management is unset (no call) or when the slash attempt reverts.
     event GlobalSlashSkipped(bytes32 indexed requestHash);
 
+    /// @notice Emitted when {claimPegOut} moves a peg-out from its request hash to the completed-quote hash
+    /// @dev Later events of the peg-out and {getPegOutState} use `quoteHash`.
+    /// @param requestHash Hash of the incomplete quote, as in {PegOutRequested}
+    /// @param quoteHash Hash of the completed quote, with the claiming LP set
+    event PegOutRekeyed(bytes32 indexed requestHash, bytes32 indexed quoteHash);
+
     /// @notice Emitted when PegOutContract settles a claimed peg-out through {onSettlement}
     /// @param quoteHash Completed-quote hash the peg-out is stored under since the claim
     /// @param finalState `FULFILLED` after the LP refund, `REFUNDED` after the user refund

@@ -684,6 +684,111 @@ contract PauseTest is Test {
         assertEq(sinceAfterSoftPause, sinceAfterPause);
     }
 
+    function test_SetPauseLevel_EmitsPauseLevelSetOnEveryCall() public {
+        _grantPauserRole();
+
+        _assertLegacyPauseEvents(
+            _setLevelAndAssertEvent(PAUSE_NONE, PAUSE_SOFT, "soft", "soft"),
+            1,
+            0
+        );
+        _assertLegacyPauseEvents(
+            _setLevelAndAssertEvent(PAUSE_SOFT, PAUSE_SOFT, "new", "new"),
+            0,
+            0
+        );
+        _assertLegacyPauseEvents(
+            _setLevelAndAssertEvent(PAUSE_SOFT, PAUSE_HARD, "hard", "hard"),
+            0,
+            0
+        );
+        _assertLegacyPauseEvents(
+            _setLevelAndAssertEvent(PAUSE_HARD, PAUSE_SOFT, "down", "down"),
+            0,
+            0
+        );
+        _assertLegacyPauseEvents(
+            _setLevelAndAssertEvent(PAUSE_SOFT, PAUSE_NONE, "ignored", ""),
+            0,
+            1
+        );
+        _assertLegacyPauseEvents(
+            _setLevelAndAssertEvent(PAUSE_NONE, PAUSE_NONE, "", ""),
+            0,
+            0
+        );
+        _assertLegacyPauseEvents(
+            _setLevelAndAssertEvent(PAUSE_NONE, PAUSE_HARD, "h", "h"),
+            1,
+            0
+        );
+        _assertLegacyPauseEvents(
+            _setLevelAndAssertEvent(PAUSE_HARD, PAUSE_NONE, "", ""),
+            0,
+            1
+        );
+    }
+
+    function _setLevelAndAssertEvent(
+        IPauseRegistry.PauseLevel previousLevel,
+        IPauseRegistry.PauseLevel newLevel,
+        string memory reason,
+        string memory storedReason
+    ) internal returns (Vm.Log[] memory logs) {
+        vm.recordLogs();
+        vm.prank(pauser);
+        pauseRegistry.setPauseLevel(newLevel, reason);
+        logs = vm.getRecordedLogs();
+
+        uint256 count;
+        for (uint256 i; i < logs.length; ++i) {
+            if (
+                logs[i].emitter != address(pauseRegistry) ||
+                logs[i].topics[0] != IPauseRegistry.PauseLevelSet.selector
+            ) continue;
+            ++count;
+            assertEq(logs[i].topics[1], bytes32(uint256(uint160(pauser))));
+            (
+                IPauseRegistry.PauseLevel loggedPrevious,
+                IPauseRegistry.PauseLevel loggedNew,
+                string memory loggedReason
+            ) = abi.decode(
+                    logs[i].data,
+                    (
+                        IPauseRegistry.PauseLevel,
+                        IPauseRegistry.PauseLevel,
+                        string
+                    )
+                );
+            assertEq(uint256(loggedPrevious), uint256(previousLevel));
+            assertEq(uint256(loggedNew), uint256(newLevel));
+            assertEq(loggedReason, storedReason);
+        }
+        assertEq(count, 1);
+        _assertPauseLevel(newLevel);
+    }
+
+    function _assertLegacyPauseEvents(
+        Vm.Log[] memory logs,
+        uint256 pausedEvents,
+        uint256 unpausedEvents
+    ) internal view {
+        uint256 paused;
+        uint256 unpaused;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != address(pauseRegistry)) continue;
+            if (logs[i].topics[0] == PauseRegistry.EmergencyPaused.selector) {
+                ++paused;
+            } else if (
+                logs[i].topics[0] == PauseRegistry.EmergencyUnpaused.selector
+            ) {
+                ++unpaused;
+            }
+        }
+        assertEq(paused, pausedEvents);
+        assertEq(unpaused, unpausedEvents);
+    }
+
     // ---------- Hard-pause timer overlap ----------
 
     function test_HardPause_AppendsAndClosesLog() public {

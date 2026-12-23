@@ -503,6 +503,8 @@ contract PegOutEscrowTest is Test {
         completed.lpRskAddress = lp;
         bytes32 quoteHash = _settlementKey(completed);
 
+        vm.expectEmit(true, true, true, true, address(escrow));
+        emit IPegOutEscrow.PegOutRekeyed(requestHash, quoteHash);
         vm.expectEmit(true, true, false, true, address(escrow));
         emit IPegOutEscrow.PegOutClaimed(lp, quoteHash);
         // Claim timestamp is readable via PegOutDeposit (no public registry getter).
@@ -1766,6 +1768,59 @@ contract PegOutEscrowTest is Test {
                 uint256(IPegOutEscrow.EscrowedPegOutState.REFUNDED)
             );
         }
+    }
+
+    function test_Events_FollowRequestToFinalState() public {
+        vm.recordLogs();
+        bytes32 quoteHash = _claimDefault();
+        _warpPastFulfillment(escrow.getPegOutQuote(quoteHash));
+        vm.prank(other);
+        pegOut.refundUserPegOut(quoteHash);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+
+        assertEq(
+            _countEscrowLogs(logs, IPegOutEscrow.PegOutRequested.selector),
+            1
+        );
+        assertEq(
+            _countEscrowLogs(logs, IPegOutEscrow.PegOutRekeyed.selector),
+            1
+        );
+        bytes32 requestHash;
+        bytes32 rekeyedTo;
+        uint256 finalState;
+        for (uint256 i; i < logs.length; ++i) {
+            Vm.Log memory log = logs[i];
+            if (log.emitter != address(escrow)) continue;
+            bytes32 topic = log.topics[0];
+            if (topic == IPegOutEscrow.PegOutRequested.selector) {
+                requestHash = log.topics[1];
+            } else if (
+                topic == IPegOutEscrow.PegOutRekeyed.selector &&
+                log.topics[1] == requestHash
+            ) {
+                rekeyedTo = log.topics[2];
+            } else if (
+                topic == IPegOutEscrow.PegOutSettled.selector &&
+                rekeyedTo != bytes32(0) &&
+                log.topics[1] == rekeyedTo
+            ) {
+                finalState = abi.decode(log.data, (uint256));
+            }
+        }
+
+        assertNotEq(requestHash, bytes32(0));
+        assertNotEq(requestHash, quoteHash);
+        assertEq(rekeyedTo, quoteHash);
+        assertEq(
+            finalState,
+            uint256(IPegOutEscrow.EscrowedPegOutState.REFUNDED)
+        );
+        assertEq(finalState, uint256(escrow.getPegOutState(quoteHash)));
+        assertEq(
+            uint256(escrow.getPegOutState(requestHash)),
+            uint256(IPegOutEscrow.EscrowedPegOutState.NONE)
+        );
     }
 
     function _countEscrowLogs(

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {Vm} from "forge-std/Vm.sol";
 import {CollateralTestBase} from "./CollateralTestBase.sol";
 import {CollateralManagementContract} from "../../src/CollateralManagement.sol";
 import {ICollateralManagement} from "../../src/interfaces/ICollateralManagement.sol";
@@ -273,8 +274,13 @@ contract ResignTest is CollateralTestBase {
         );
 
         uint256 balanceBefore = pegInLp.balance;
+        vm.recordLogs();
         vm.prank(pegInLp);
         collateralManagement.withdrawCollateral();
+        _assertOnlyCollateralLog(
+            ICollateralManagement.ResignationCleared.selector,
+            pegInLp
+        );
 
         assertEq(
             pegInLp.balance,
@@ -313,8 +319,13 @@ contract ResignTest is CollateralTestBase {
         );
 
         balanceBefore = pegOutLp.balance;
+        vm.recordLogs();
         vm.prank(pegOutLp);
         collateralManagement.withdrawCollateral();
+        _assertOnlyCollateralLog(
+            ICollateralManagement.ResignationCleared.selector,
+            pegOutLp
+        );
 
         assertEq(
             pegOutLp.balance,
@@ -355,8 +366,13 @@ contract ResignTest is CollateralTestBase {
         assertGt(collateralManagement.getResignationBlock(fullLp), 0);
 
         balanceBefore = fullLp.balance;
+        vm.recordLogs();
         vm.prank(fullLp);
         collateralManagement.withdrawCollateral();
+        _assertOnlyCollateralLog(
+            ICollateralManagement.ResignationCleared.selector,
+            fullLp
+        );
 
         assertEq(
             fullLp.balance,
@@ -364,6 +380,64 @@ contract ResignTest is CollateralTestBase {
             "both buckets: no transfer when slash already zeroed collateral"
         );
         assertEq(collateralManagement.getResignationBlock(fullLp), 0);
+    }
+
+    function test_WithdrawCollateral_WithCollateralLeft_EmitsNoResignationCleared()
+        public
+    {
+        vm.prank(pegInLp);
+        collateralManagement.resign();
+        vm.roll(block.number + TEST_RESIGN_DELAY_BLOCKS);
+
+        vm.recordLogs();
+        vm.prank(pegInLp);
+        collateralManagement.withdrawCollateral();
+
+        _assertOnlyCollateralLog(
+            ICollateralManagement.WithdrawCollateral.selector,
+            pegInLp
+        );
+        assertEq(collateralManagement.getResignationBlock(pegInLp), 0);
+    }
+
+    function test_WithdrawCollateral_ToOtherRecipient_ResignationClearedNamesTheProvider()
+        public
+    {
+        vm.prank(pegInLp);
+        collateralManagement.resign();
+        Quotes.PegInQuote memory quote = getEmptyPegInQuote();
+        quote.penaltyFee = 300 ether;
+        quote.liquidityProviderRskAddress = pegInLp;
+        vm.prank(slasher);
+        collateralManagement.slashPegInCollateral(
+            ZERO_ADDRESS,
+            quote,
+            bytes32(0)
+        );
+        vm.roll(block.number + TEST_RESIGN_DELAY_BLOCKS);
+        assertEq(collateralManagement.getPegInCollateral(pegInLp), 0);
+
+        vm.recordLogs();
+        vm.prank(pegInLp);
+        collateralManagement.withdrawCollateral(payable(notProvider));
+
+        _assertOnlyCollateralLog(
+            ICollateralManagement.ResignationCleared.selector,
+            pegInLp
+        );
+        assertEq(collateralManagement.getResignationBlock(pegInLp), 0);
+    }
+
+    function _assertOnlyCollateralLog(bytes32 selector, address lp) internal {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 count;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != address(collateralManagement)) continue;
+            ++count;
+            assertEq(logs[i].topics[0], selector);
+            assertEq(logs[i].topics[1], bytes32(uint256(uint160(lp))));
+        }
+        assertEq(count, 1);
     }
 
     function test_WithdrawCollateral_RevertsWithInvalidAddressWhenRecipientIsZeroAddress()
