@@ -88,6 +88,8 @@ interface IPegInCommitFirst {
     /// @param rskAddr The destination address the remainder was sent to
     /// @param amount The remainder, or the whole release when no LP claimed, in wei
     /// @param success Whether the destination address accepted the transfer
+    // amount and success are values, not search keys, and indexing them would change the log layout.
+    // solhint-disable-next-line gas-indexed-events
     event UserRemainderRefunded(
         bytes32 indexed pegInId,
         address indexed rskAddr,

@@ -509,6 +509,8 @@ contract FlyoverConfigurations is
     function _validateConfig(PegInConfiguration memory config) private view {
         _checkScalarBounds(config);
 
+        // >= reads as the exclusive bound the constant names; a strict form saves ~3 gas on admin-only calls.
+        // solhint-disable-next-line gas-strict-inequalities
         if (config.registrantFee >= MAX_REGISTRANT_FEE_EXCLUSIVE) {
             revert RegistrantFeeTooHigh(config.registrantFee, MAX_REGISTRANT_FEE_EXCLUSIVE);
         }
@@ -665,6 +667,8 @@ contract FlyoverConfigurations is
         // passes when minAmount passes: percentageFee is at most 100%, so each extra satoshi adds
         // at most one satoshi to the fee.
         uint256 fee = _calculateFee(config.fixedFee, config.percentageFee, config.minAmount);
+        // A fee equal to minAmount must revert too: the strict form would need minAmount - 1.
+        // solhint-disable-next-line gas-strict-inequalities
         if (fee >= config.minAmount) revert MinAmountDoesNotCoverFee(config.minAmount, fee);
     }
 
